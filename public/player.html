@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1b1035">
+<title>Party Night</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="phone-body">
+<div class="phone">
+  <div class="top" id="top"></div>
+  <div id="app"></div>
+</div>
+<script src="/common.js"></script>
+<script src="/games/prompts.js"></script>
+<script src="/games/wordsmith.js"></script>
+<script src="/games/letterrush.js"></script>
+<script src="/games/scribble.js"></script>
+<script src="/games/shirts.js"></script>
+<script src="/games/memes.js"></script>
+<script src="/games/rap.js"></script>
+<script src="/games/imposter.js"></script>
+<script src="/games/auction.js"></script>
+<script src="/games/emoji.js"></script>
+<script src="/games/acro.js"></script>
+<script src="/games/doodle.js"></script>
+<script src="/games/bluff.js"></script>
+<script src="/games/vibe.js"></script>
+<script src="/games/herd.js"></script>
+<script src="/games/court.js"></script>
+<script src="/games/pants.js"></script>
+<script src="/games/fuse.js"></script>
+<script src="/games/numbskull.js"></script>
+<script src="/games/fourplay.js"></script>
+<script src="/games/bullspit.js"></script>
+<script src="/games/mutiny.js"></script>
+<script>
+const app = document.getElementById('app');
+const fit = autoFit(app, 0.72); // phones: shrink to fit, but never below 72% (then it scrolls)
+const top_ = document.getElementById('top');
+let pid = load('pid');
+let S = null, key = null, lastMod = null, es = null, lastPhase = null;
+
+function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+
+// game modules call this to send actions
+async function send(type, data = {}) {
+  const r = await post('/api/action', { pid, type, data });
+  if (r.error) toast(r.error);
+  return r;
+}
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  Sfx.play('buzz'); buzz(120);
+  setTimeout(() => t.remove(), 2600);
+}
+
+function connect() {
+  if (es) es.close();
+  es = new EventSource('/events?pid=' + encodeURIComponent(pid));
+  es.onmessage = e => {
+    const s = JSON.parse(e.data);
+    if (s.screen === 'unknown') {
+      es.close(); pid = null; save('pid', null); S = null; key = null; renderJoin(); return;
+    }
+    S = s;
+    render();
+  };
+  // live updates (pen strokes) go straight to the game module
+  es.addEventListener('stream', e => { const d = JSON.parse(e.data); const G = Games[d.game]; if (G && G.onStream) try { G.onStream(d); } catch (err) { console.error(err); } });
+}
+
+// ---------- profile (name + picture), remembered on this phone ----------
+let editingProfile = false;
+function savedProfile() {
+  let p = {};
+  try { p = JSON.parse(load('profile')) || {}; } catch {}
+  if (!p.name) p.name = load('name') || '';
+  if (!p.emoji && !p.img) p.emoji = STARTER_AVATARS[Math.floor(Math.random() * STARTER_AVATARS.length)];
+  return p;
+}
+function rememberProfile(d) { save('profile', JSON.stringify({ name: d.name, emoji: d.emoji || null, img: d.img && d.img.startsWith('data:') ? d.img : null })); save('name', d.name); }
+
+// Shared form for joining and for editing later. d = { name, emoji } or { name, img }
+function profileForm(d, { button, cancel, msg = '', color = '#7b2cbf' }, onSubmit) {
+  const preview = () => avatarHTML({ color, avatar: d.img ? { img: d.img } : { emoji: d.emoji } }, 'xl');
+  app.innerHTML = `
+    <div class="big pop-in">🎉 Party Night</div>
+    <form id="prof" class="card profile-form">
+      <div class="center" id="avPrev">${preview()}</div>
+      <label class="muted" for="name">Your name</label>
+      <input id="name" maxlength="14" autocomplete="off" value="${esc(d.name || '')}" required>
+      <div class="muted small">Pick a picture, or use your own photo</div>
+      <div class="av-grid">
+        <button type="button" class="av-up" id="upBtn">📷<small>Photo</small></button>
+        ${STARTER_AVATARS.map(e => `<button type="button" class="av-pick ${!d.img && d.emoji === e ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}
+      </div>
+      <input type="file" id="avFile" accept="image/*" hidden>
+      <button>${button}</button>
+      ${cancel ? '<button type="button" class="ghost" id="cancelProf">Cancel</button>' : ''}
+      <div class="error">${esc(msg)}</div>
+    </form>`;
+  const f = document.getElementById('prof');
+  const refresh = () => {
+    document.getElementById('avPrev').innerHTML = preview();
+    f.querySelectorAll('[data-e]').forEach(b => b.classList.toggle('on', !d.img && b.dataset.e === d.emoji));
+  };
+  f.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { d.emoji = b.dataset.e; d.img = null; Sfx.play('tap'); refresh(); });
+  const file = document.getElementById('avFile');
+  document.getElementById('upBtn').onclick = () => file.click();
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try { d.img = await photoToAvatar(file.files[0]); Sfx.play('ding'); refresh(); } catch { toast("Couldn't open that picture"); }
+    file.value = '';
+  };
+  if (cancel) document.getElementById('cancelProf').onclick = cancel;
+  f.onsubmit = e => { e.preventDefault(); Sfx.unlock(); d.name = document.getElementById('name').value; onSubmit(d, f); };
+}
+const avatarPayload = (d, original) => (d.img ? (d.img === original ? { keep: true } : { img: d.img }) : { emoji: d.emoji });
+
+function renderJoin(msg = '') {
+  top_.innerHTML = '';
+  key = null;
+  profileForm(savedProfile(), { button: 'Join', msg }, async d => {
+    const r = await post('/api/join', { name: d.name, avatar: avatarPayload(d) });
+    if (r.error) { rememberProfile(d); return renderJoin(r.error); }
+    pid = r.pid; save('pid', pid); rememberProfile(d);
+    Sfx.play('join');
+    connect();
+  });
+}
+
+function editProfile(msg = '') {
+  editingProfile = true;
+  key = 'profile';
+  const me = S.me, original = me.avatar && me.avatar.img;
+  const d = { name: me.name, emoji: me.avatar && me.avatar.emoji, img: original || null };
+  if (!d.emoji && !d.img) d.emoji = STARTER_AVATARS[0];
+  profileForm(d, { button: 'Save', color: me.color, msg, cancel: () => { editingProfile = false; key = null; render(); } }, async (d2, f) => {
+    f.querySelector('button:not([type])').disabled = true;
+    const r = await post('/api/profile', { pid, name: d2.name, avatar: avatarPayload(d2, original) });
+    if (r.error) return editProfile(r.error);
+    rememberProfile(d2);
+    Sfx.play('good');
+    editingProfile = false; key = null; render();
+  });
+}
+
+function render() {
+  const v = S.view;
+  Clock.set(v);
+  top_.innerHTML = `${chip(S.me)}
+    <span class="muted">${S.gameEmoji} ${esc(S.gameName)} <span class="timer"></span></span>`;
+  // keep the profile editor open while it's in use (closes if a game starts with this player in it)
+  if (editingProfile) {
+    if (!S.inGame) return;
+    editingProfile = false; key = null;
+    document.querySelectorAll('.overlay').forEach(o => o.remove());
+  }
+  const G = S.screen === 'game' ? Games[S.game] : null;
+  const phase = S.screen === 'game' ? (v ? v.phase : 'watching') : 'lobby';
+  if (phase !== lastPhase) { if (lastPhase != null) { buzz(30); Sfx.play('pop'); } lastPhase = phase; }
+
+  let k, html, mod = null;
+  if (S.screen === 'lobby') {
+    k = 'lobby|' + JSON.stringify(S.lobby) + '|' + S.gameName;
+    html = `<div class="big pop-in">You're in! 🙌</div>
+      <div class="center">${avatarHTML(S.me, 'xl')}<div><b>${esc(S.me.name)}</b></div>
+        <button class="ghost small" onclick="editProfile()">✏️ Edit name & picture</button></div>
+      <p class="center muted">Next up: <b>${S.gameEmoji} ${esc(S.gameName)}</b><br>Waiting for the host to start…</p>
+      <div class="center">${S.lobby.map(p => chip(p)).join('')}</div>`;
+  } else if (!v) {
+    k = 'watching|' + JSON.stringify(S.me);
+    html = `<div class="big">Game in progress 🍿</div><p class="center muted">You'll be in the next game. Enjoy the show on the big screen!</p>
+      <div class="center"><button class="ghost small" onclick="editProfile()">✏️ Edit name & picture</button></div>`;
+  } else if (v.phase === 'intro') {
+    k = 'intro';
+    html = introHTML(G, false);
+  } else if (v.phase === 'error') {
+    k = 'error';
+    html = '<div class="big">Hmm…</div><p class="center muted">Something went wrong showing this screen.</p>';
+  } else {
+    mod = G.player;
+    k = 'g|' + mod.key(v, S);
+    html = mod.html(v, S);
+  }
+  k = `${S.screen}|${S.game}|${k}`;
+  if (k !== key) {
+    key = k;
+    // let the screen we're leaving stop its auto-send timers, so nothing fires into the next game
+    if (lastMod && lastMod.unmount) try { lastMod.unmount(); } catch {}
+    lastMod = mod;
+    app.onclick = null;
+    document.querySelectorAll('.overlay').forEach(o => o.remove());
+    app.innerHTML = `<div class="fit"><div class="fade-in">${html}</div></div>`;
+    if (mod && mod.mount) mod.mount(app, v, S);
+    fit(true);
+  } else if (mod && mod.update) {
+    mod.update(app, v, S);
+    fit(false);
+  }
+}
+
+if (pid) connect(); else renderJoin();
+</script>
+</body>
+</html>

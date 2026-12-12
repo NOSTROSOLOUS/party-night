@@ -1,0 +1,15 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.claude/settings.local.json
+
+# leftover empty files from removed games (safe to delete by hand)
+horror.js
+games/finalgirl.js
+games/highnoon.js
+games/hogwild.js
+public/games/finalgirl.js
+public/games/highnoon.js
+public/games/hogwild.js

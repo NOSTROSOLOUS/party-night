@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party Night – Host</title>
+<link rel="stylesheet" href="/style.css">
+<!-- QR code generator (optional: if offline, the join address is still shown as text) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="host-body">
+<div class="host">
+  <header class="host-top">
+    <div class="logo">Party <span>Night</span></div>
+    <div id="gameTitle" class="game-title"></div>
+    <div class="top-right">
+      <button id="soundBtn" class="ghost small">🔇 Click to enable sound</button>
+      <button id="endBtn" class="ghost small danger" hidden>✕ End game</button>
+    </div>
+  </header>
+  <main id="app"></main>
+</div>
+<div id="qrMaker" hidden></div>
+<script src="/common.js"></script>
+<script src="/games/prompts.js"></script>
+<script src="/games/wordsmith.js"></script>
+<script src="/games/letterrush.js"></script>
+<script src="/games/scribble.js"></script>
+<script src="/games/shirts.js"></script>
+<script src="/games/memes.js"></script>
+<script src="/games/rap.js"></script>
+<script src="/games/imposter.js"></script>
+<script src="/games/auction.js"></script>
+<script src="/games/emoji.js"></script>
+<script src="/games/acro.js"></script>
+<script src="/games/doodle.js"></script>
+<script src="/games/bluff.js"></script>
+<script src="/games/vibe.js"></script>
+<script src="/games/herd.js"></script>
+<script src="/games/court.js"></script>
+<script src="/games/pants.js"></script>
+<script src="/games/fuse.js"></script>
+<script src="/games/numbskull.js"></script>
+<script src="/games/fourplay.js"></script>
+<script src="/games/bullspit.js"></script>
+<script src="/games/mutiny.js"></script>
+<script>
+const app = document.getElementById('app');
+let S = null, key = null, lastMod = null, lastPhase = null, lastCount = null;
+const fit = autoFit(app, 0.4);
+
+async function act(action, extra = {}) {
+  const r = await post('/api/host', { action, ...extra });
+  if (r.error) alert(r.error);
+}
+
+const es = new EventSource('/events');
+es.onmessage = e => { S = JSON.parse(e.data); render(); };
+// live updates (pen strokes, typing) go straight to the game module
+es.addEventListener('stream', e => { const d = JSON.parse(e.data); const G = Games[d.game]; if (G && G.onStream) try { G.onStream(d); } catch (err) { console.error(err); } });
+
+document.getElementById('endBtn').onclick = () => {
+  if (confirm('End this game and go back to the lobby?')) act('end');
+};
+const soundBtn = document.getElementById('soundBtn');
+soundBtn.onclick = () => {
+  if (Sfx.ready) Sfx.toggle();
+  Sfx.unlock();
+  setTimeout(updateSoundBtn, 100);
+};
+function updateSoundBtn() {
+  soundBtn.textContent = !Sfx.ready ? '🔇 Click to enable sound' : Sfx.muted ? '🔇 Sound off' : '🔊 Sound on';
+}
+setInterval(updateSoundBtn, 1000);
+
+Clock.onSecond = sec => {
+  if (S && S.screen === 'game' && sec != null && sec > 0 && sec <= 5) Sfx.play('tick');
+};
+
+// the join QR code, made once per address and reused as a picture
+let qr = { url: '', img: '' };
+function qrImage(url) {
+  if (qr.url === url) return qr.img;
+  if (!window.QRCode) return '';
+  const box = document.getElementById('qrMaker');
+  box.innerHTML = '';
+  new QRCode(box, { text: url, width: 220, height: 220 });
+  const c = box.querySelector('canvas');
+  qr = { url, img: c ? c.toDataURL() : '' };
+  return qr.img;
+}
+
+function render() {
+  const v = S.view;
+  Clock.set(v);
+  const inGame = S.screen === 'game';
+  const G = inGame ? Games[S.game] : null;
+  const meta = S.games.find(g => g.id === (inGame ? S.game : S.selected));
+  document.getElementById('gameTitle').textContent = inGame && meta ? `${meta.emoji} ${meta.name}` : '';
+  document.getElementById('endBtn').hidden = !inGame;
+
+  // sounds for joins and phase changes
+  if (lastCount != null && S.players.length > lastCount) Sfx.play('join');
+  lastCount = S.players.length;
+  const phase = inGame ? (v && v.phase) : 'lobby';
+  if (phase !== lastPhase) {
+    if (lastPhase != null) Sfx.play(phase === 'over' ? 'fanfare' : 'whoosh');
+    if (phase === 'over') confetti();
+    lastPhase = phase;
+  }
+
+  let k, html, mod = null;
+  if (!inGame) { k = 'lobby'; html = lobbyHTML(); }
+  else if (!G || !v) { k = 'wait'; html = '<p class="muted">Loading…</p>'; }
+  else if (v.phase === 'intro') { k = 'intro'; html = introHTML(G, true) + '<div class="controls"><button class="ghost" onclick="act(\'skipIntro\')">Skip intro ⏭</button></div>'; }
+  else { mod = G.host; k = 'g|' + mod.key(v, S); html = mod.html(v, S); }
+  k = `${S.screen}|${S.game}|${k}`;
+
+  if (k !== key) {
+    key = k;
+    // let the screen we're leaving stop its timers / voice (games can end into the lobby at any moment)
+    if (lastMod && lastMod.unmount) try { lastMod.unmount(); } catch {}
+    lastMod = mod;
+    app.innerHTML = `<div class="fit"><div class="screen fade-in">${html}</div></div>`;
+    if (mod && mod.mount) mod.mount(app, v, S);
+    fit(true);
+  } else if (mod && mod.update) {
+    mod.update(app, v, S);
+    fit(false);
+  } else {
+    app.innerHTML = `<div class="fit"><div class="screen">${html}</div></div>`;
+    if (mod && mod.mount) mod.mount(app, v, S, true);
+    fit(true);
+  }
+}
+
+const GROUP_TITLES = { draw: '🎨 Drawing', words: '🔤 Words & wit', social: '🗳️ Bluff, vote & roast', small: '⚔️ Head to head & small groups' };
+function lobbyHTML() {
+  const sel = S.games.find(g => g.id === S.selected);
+  const n = S.players.length;
+  const tooMany = n > sel.maxPlayers, test = n > 0 && n < sel.minPlayers;
+  const range = g => (g.minPlayers === g.maxPlayers ? `${g.minPlayers}` : `${g.minPlayers}–${g.maxPlayers}`);
+  const img = qrImage(S.joinUrl);
+  const groups = Object.keys(GROUP_TITLES).map(id => ({ id, games: S.games.filter(g => g.group === id) })).filter(x => x.games.length);
+  return `
+    <div class="lobby">
+      <aside class="lobby-side">
+        <div class="join-card">
+          ${img ? `<img class="qr" src="${img}" alt="QR code to join">` : ''}
+          <div class="muted small">Join the same Wi‑Fi, then scan or open</div>
+          <div class="url">${esc(S.joinUrl)}</div>
+          ${S.altUrls.length ? `<div class="muted alt">Not working? ${S.altUrls.map(esc).join(' · ')}</div>` : ''}
+        </div>
+        <h3>Players <span class="muted">(${n}/16)</span></h3>
+        <div class="lobby-players">${n ? S.players.map(p => `<span class="chip pop-in ${p.connected ? '' : 'offline'}">${avatarHTML(p)}${esc(p.name)}<button class="kick" title="Remove ${esc(p.name)}" onclick="act('kick',{pid:'${p.pid}'})">✕</button></span>`).join('') : '<span class="muted">Waiting for players to join…</span>'}</div>
+      </aside>
+      <section class="lobby-games">${groups.map(gr => `
+        <div class="game-group">
+          <h3>${GROUP_TITLES[gr.id]}</h3>
+          <div class="tiles">${gr.games.map(g => `
+            <button class="gtile ${g.id === S.selected ? 'on' : ''} ${n && (n < g.minPlayers || n > g.maxPlayers) ? 'dim' : ''}" onclick="act('select',{game:'${g.id}'})">
+              <span class="emoji">${g.emoji}</span><span class="nm">${esc(g.name)}</span><small>${range(g)}</small>
+            </button>`).join('')}</div>
+        </div>`).join('')}
+      </section>
+      <footer class="lobby-bar">
+        <span class="sel-emoji">${sel.emoji}</span>
+        <div class="sel-info"><b>${esc(sel.name)}</b> <span class="muted">· ${range(sel)} players</span><div class="muted small">${esc(sel.tagline)}</div></div>
+        <div class="sel-start">
+          <button class="start" onclick="act('start')" ${n && !tooMany ? '' : 'disabled'}>▶ ${test ? 'Test it' : 'Start'}</button>
+          <div class="small ${test || tooMany ? 'gold' : 'muted'}">${!n ? 'Waiting for players' : tooMany ? `Max ${sel.maxPlayers} players` : test ? `Test mode: made for ${range(sel)} players` : `${n} ready`}</div>
+        </div>
+      </footer>
+    </div>`;
+}
+</script>
+</body>
+</html>
