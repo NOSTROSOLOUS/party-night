@@ -18,7 +18,7 @@ module.exports = {
     const S = { intro: 15, rounds: n <= 4 ? 3 : n <= 8 ? 2 : 1, write: 75, clue: 32, hintAt: 0.5, answer: 7, standings: 9,
       maxEmoji: 10, speed: [300, 250, 200], late: 150, hintPenalty: 50, perSolver: 100, feed: 8, minGap: 600 };
     const g = { round: 0, secrets: new Map(), clues: [], c: -1, hint: false, hintTimer: null, solved: new Map(), feed: [], closeCount: 0,
-      lastGuess: new Map(), scores: new Map(ctx.pids.map(p => [p, 0])), rerolled: new Set() };
+      lastGuess: new Map(), scores: ctx.carried(), rerolled: new Set() };
     const add = (pid, pts) => g.scores.set(pid, g.scores.get(pid) + pts);
     let soon = null; // throttle broadcasts while people spam wrong guesses
     const soonBroadcast = () => { if (!soon) soon = ctx.after(0.25, () => { soon = null; ctx.broadcast(); }); };
@@ -44,7 +44,7 @@ module.exports = {
       if (g.c >= g.clues.length) return ctx.phase(g, 'standings', S.standings, () => (g.round >= S.rounds ? ctx.gameOver(g, 40) : startRound()));
       g.hint = false; g.solved = new Map(); g.feed = []; g.closeCount = 0; g.lastGuess = new Map();
       ctx.phase(g, 'clue', S.clue, endClue);
-      g.hintTimer = ctx.after(S.clue * S.hintAt, () => { g.hintTimer = null; if (g.phase === 'clue') { g.hint = true; ctx.broadcast(); } });
+      if (!ctx.evil) g.hintTimer = ctx.after(S.clue * S.hintAt, () => { g.hintTimer = null; if (g.phase === 'clue') { g.hint = true; ctx.broadcast(); } });
     }
     function endClue() {
       ctx.cancel(g.hintTimer); g.hintTimer = null;
@@ -132,6 +132,7 @@ module.exports = {
             return { ok: true, correct: true, pts, typo: !r.exact };
           }
           // wrong guesses show up on the TV for laughs, near misses are kept secret ("someone is close…")
+          if (ctx.evil && !r.close) add(pid, -10); // Evil: every wrong guess costs 10 (no hints, either)
           if (r.close) g.closeCount++;
           else { g.feed.push({ name: ctx.name(pid), color: ctx.color(pid), text }); g.feed = g.feed.slice(-S.feed); }
           soonBroadcast();

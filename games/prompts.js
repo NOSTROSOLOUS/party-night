@@ -6,13 +6,12 @@ const nextPrompt = picker(PROMPTS);
 module.exports = {
   id: 'prompts', name: 'Party Prompts', emoji: '💬',
   tagline: 'Answer silly prompts, vote for the funniest',
-  minPlayers: 2, maxPlayers: 16,
-  create(ctx) {
+  minPlayers: 2, maxPlayers: 16,  create(ctx) {
     const S = { intro: 8, rounds: 3, answer: 75, vote: 30, results: 12 };
     const POINTS = 100, SWEEP = 250;
     const n = ctx.pids.length;
     const g = { round: 0, prompt: '', answers: new Map(), votes: new Map(), options: [], results: [],
-      scores: new Map(ctx.pids.map(p => [p, 0])) };
+      scores: ctx.carried() };
 
     function startRound() {
       g.round++;
@@ -32,7 +31,9 @@ module.exports = {
       g.results = g.options.map(o => {
         const votes = tally.get(o.id);
         const sweep = votes >= 2 && votes === voters.filter(v => v !== o.pid).length;
-        const points = votes * POINTS + (sweep ? SWEEP : 0);
+        let points = votes * POINTS + (sweep ? SWEEP : 0);
+        if (ctx.evil && !votes && g.options.length >= 2) points = -150;
+        if (ctx.evil && sweep) ctx.pids.filter(p => p !== o.pid).forEach(p => { g.scores.set(p, g.scores.get(p) - 50); points += 50; });
         g.scores.set(o.pid, g.scores.get(o.pid) + points);
         // no name or color: answers stay anonymous on every screen
         return { text: o.text, votes, points, sweep, pid: o.pid };

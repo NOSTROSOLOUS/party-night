@@ -17,7 +17,7 @@ module.exports = {
     const n = ctx.pids.length;
     const roasted = new Map(ctx.pids.map(p => [p, new Set()])); // who each player has already roasted
     const g = { round: 0, verses: new Map(), order: [], p: -1, votes: new Map(), results: [],
-      cash: new Map(ctx.pids.map(p => [p, 0])), lastReact: new Map() };
+      cash: ctx.carried('cash'), lastReact: new Map() };
 
     // Roast targets: everyone roasts someone else and everyone gets roasted once, new targets each round if possible.
     function pickTargets() {
@@ -83,7 +83,16 @@ module.exports = {
       const fireLeaders = g.order.filter(v => v.fire === topFire && topFire > 0);
       g.results = g.order.map((v, i) => {
         const cheer = fireLeaders.length === 1 && fireLeaders[0] === v;
-        const pay = (total ? Math.round(POT[r] * v.votes / total) : 0) + (cheer ? CHEER[r] : 0);
+        let pay = (total ? Math.round(POT[r] * v.votes / total) : 0) + (cheer ? CHEER[r] : 0);
+        // Evil: every 👎 costs the rapper $20, and the most-booed verse pays its victim damages
+        if (ctx.evil) {
+          pay -= v.boo * 20;
+          const topBoo = Math.max(...g.order.map(x => x.boo));
+          if (v.boo && v.boo === topBoo && g.order.filter(x => x.boo === topBoo).length === 1 && v.opp !== v.pid && g.cash.has(v.opp)) {
+            pay -= CHEER[r];
+            g.cash.set(v.opp, g.cash.get(v.opp) + CHEER[r]);
+          }
+        }
         g.cash.set(v.pid, g.cash.get(v.pid) + pay);
         return { no: i + 1, pid: v.pid, votes: v.votes, fire: v.fire, boo: v.boo, cheer, pay, winner: topVotes > 0 && v.votes === topVotes };
       }).sort((a, b) => b.votes - a.votes || b.fire - a.fire);

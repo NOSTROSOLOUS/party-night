@@ -39,7 +39,7 @@
       switch (v.phase) {
         case 'pick':
           return `${head}<div class="center">${avatarHTML(v.drawer, 'xl')}</div>
-            <div class="prompt big-prompt pop-in">${esc(v.drawer.name)} is picking something to draw…</div>
+            <div class="prompt big-prompt pop-in">${esc(v.drawer.name)} is thinking of something to draw…</div>
             <div class="center"><span class="bounce" style="font-size:4em">🖍️</span></div>
             <div class="center timer huge"></div>`;
         case 'draw':
@@ -62,7 +62,7 @@
               <div class="center muted">It was…</div>
               <div class="winner pop-in">${esc(v.word)}</div>
               <div class="center">${v.solvers.length ? `${v.solvers.length} of ${v.guessers} got it` : 'Nobody got it 💀'}</div>
-              <div class="center">${chip(v.drawer)} <b class="gold">+${v.drawerPts}</b></div>
+              <div class="center">${chip(v.drawer)} <b class="gold">${pts(v.drawerPts)}</b></div>
               <div class="center">${v.solvers.map(s => chip({ ...s, name: `${s.name} +${s.pts}` }, 'done')).join('')}</div>
             </div></div>`;
         case 'standings':
@@ -118,8 +118,11 @@
     html(v) {
       switch (v.phase) {
         case 'pick':
-          if (v.isDrawer) return `<div class="big pop-in">🖍️ Your turn to draw!</div><p class="center muted">Pick one: <span class="timer"></span></p>
-            <div class="options">${v.choices.map((w, i) => `<button data-i="${i}">${esc(w)}</button>`).join('')}</div>`;
+          if (v.isDrawer) return `<div class="big pop-in">🖍️ Your turn to draw!</div>
+            <p class="center muted">What are you going to draw? Keep it secret! <span class="timer"></span></p>
+            <form id="wordForm"><input id="word" maxlength="30" autocomplete="off" placeholder="A thing, an animal, a movie…">
+            <div class="btns"><button type="button" class="ghost" id="idea">🎲 Give me an idea</button><button>Draw it ✏️</button></div></form>
+            <p class="muted small center">Nothing typed when time runs out = a random word.</p>`;
           return `<div class="big pop-in">${esc(v.drawer.name)} is picking…</div><p class="center muted">Get ready to guess!</p>`;
         case 'draw':
           if (v.isDrawer) return `<div class="doodle-word">Draw: <b>${esc(v.myWord)}</b> <span class="timer"></span></div>
@@ -132,7 +135,7 @@
             <form id="guessForm"><input id="g" maxlength="50" autocomplete="off" autocapitalize="off" placeholder="Type a guess, as many as you like">
             <button>Guess!</button></form><div id="fb" class="emoji-fb"></div>`;
         case 'reveal':
-          return `<div class="big pop-in">${v.isDrawer ? `Your drawing earned +${v.drawerPts}` : v.solved ? `+${v.solved}!` : 'Missed it 😩'}</div>
+          return `<div class="big pop-in">${v.isDrawer ? `Your drawing earned ${pts(v.drawerPts)}` : v.solved ? `+${v.solved}!` : 'Missed it 😩'}</div>
             <p class="center muted">It was <b>${esc(v.word)}</b></p><div class="doodle-canvas"></div>`;
         case 'standings':
         case 'over':
@@ -146,7 +149,17 @@
       lastHints = v.hints;
       if (v.phase === 'pick' && v.isDrawer) {
         Sfx.play('ding'); buzz(80);
-        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { Sfx.play('pop'); send('choose', { i: Number(b.dataset.i) }); });
+        const inp = el.querySelector('#word');
+        el.querySelector('#idea').onclick = async () => {
+          const r = await send('idea');
+          if (r.text) { inp.value = r.text; Sfx.play('tap'); }
+        };
+        el.querySelector('#wordForm').onsubmit = e => {
+          e.preventDefault();
+          if (!inp.value.trim()) return toast('Type what you\'ll draw (or tap 🎲)');
+          Sfx.play('pop');
+          send('choose', { text: inp.value });
+        };
       }
       if (v.phase === 'draw' && v.isDrawer) {
         queue = []; inflight = false;
@@ -188,7 +201,7 @@
     intro: {
       emoji: '🖍️', title: 'Doodle Dash',
       rules: [
-        'Each turn one player is the <b>artist</b>: pick one of three things and draw it on your phone.',
+        'Each turn one player is the <b>artist</b>: secretly type what you\'re going to draw (or tap 🎲 for an idea), then draw it on your phone.',
         'Every stroke shows up <b>live</b> on the TV. No letters, no numbers, no talking!',
         'Everyone else races to <b>type the answer</b> on their phone. Guess as often as you like; small typos are fine.',
         'Letters get revealed as hints while the clock runs down. Wrong guesses pop up here for everyone to laugh at.',

@@ -91,7 +91,7 @@
           ? `<div class="verdict ok pop-in">📖 Overruled!<br><span>${vd.against} of ${vd.voters} voted no, but the dictionary says ${vd.words.map(esc).join(', ')} ${vd.words.length > 1 ? 'are real words' : 'is a real word'}. +${vd.score}</span></div>`
           : ok
             ? `<div class="verdict ok pop-in">✅ Accepted!<br><span>+${vd.score}</span></div>`
-            : `<div class="verdict bad shake">❌ Invalid!<br><span>${vd.against} of ${vd.voters} voted no${vd.missing && vd.missing.length ? `. Not in the dictionary: ${vd.missing.map(esc).join(', ')}` : ''}</span></div>`);
+            : `<div class="verdict bad shake">❌ Invalid!<br><span>${vd.against} of ${vd.voters} voted no${vd.missing && vd.missing.length ? `. Not in the dictionary: ${vd.missing.map(esc).join(', ')}` : ''}${vd.lost ? `. 😈 −${vd.lost}` : ''}</span></div>`);
       } else if (v.phase === 'over') {
         const out = v.final && v.final.out != null ? v.teams[v.final.out].name : null;
         side = `<div class="winner small pop-in">🏆 ${esc(v.teams.slice().sort((a, b) => b.score - a.score)[0].name)} wins!</div>

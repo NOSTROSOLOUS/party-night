@@ -41,7 +41,8 @@ module.exports = {
   PREMIUM,
   dictionarySize: DICT ? DICT.size : 0,
   create(ctx) {
-    const S = { intro: 12, teams: 60, turn: 150, challenge: 20, verdict: 4, wrongVote: 5 };
+    // Evil: crying wolf costs 15, and a play that gets voted out costs the team the points it tried to score
+    const S = { intro: 12, teams: 60, turn: 150, challenge: 20, verdict: 4, wrongVote: ctx.evil ? 15 : 5 };
     let tileId = 0;
     const bag = shuffle(DIST.split(' ').flatMap(s => {
       const letter = s[0], count = Number(s.slice(1));
@@ -214,7 +215,8 @@ module.exports = {
       penalized.forEach(pid => { teams[teamOf.get(pid)].score -= S.wrongVote; });
       if (votedOut && !overruled) {
         team.rack.push(...p.placed.map(x => x.tile));
-        g.verdict = { ok: false, against, voters: voters.length, words: p.words.map(w => w.word), missing };
+        if (ctx.evil) team.score -= p.score;
+        g.verdict = { ok: false, against, voters: voters.length, words: p.words.map(w => w.word), missing, lost: ctx.evil ? p.score : 0 };
         g.last = { type: 'invalid', team: p.team, words: p.words };
         g.scoreless++;
       } else {

@@ -8,7 +8,7 @@
   function entryRow(e, phase, i) {
     const out = ['dup', 'repeat', 'letter', 'empty', 'invalid'].includes(e.status);
     const tag = e.status === 'valid' ? `<span class="pts-tag pop-in" style="animation-delay:${0.2 + i * 0.12}s">+${e.points}</span>`
-      : TAG[e.status] ? `<span class="tag ${e.status}">${TAG[e.status]}${e.status === 'invalid' ? ` (${e.against})` : ''}</span>` : '';
+      : TAG[e.status] ? `<span class="tag ${e.status}">${TAG[e.status]}${e.status === 'invalid' ? ` (${e.against})` : ''}${e.points < 0 ? ` ${pts(e.points)}` : ''}</span>` : '';
     return `<div class="entry slide-in ${out ? 'out' : ''} ${phase === 'reveal' && e.status === 'invalid' ? 'shake' : ''}" style="animation-delay:${i * 0.06}s">
       ${chip(e)}<span class="txt">${e.text ? esc(e.text) : '—'}</span>${tag}</div>`;
   }

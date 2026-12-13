@@ -26,7 +26,7 @@ module.exports = {
     const idx = new Map(ctx.pids.map((p, i) => [p, i]));
     const letters = shuffle([...LETTERS]);
     const g = { round: 0, letter: '', list: [], answers: new Map(), done: new Set(), cat: -1, entries: [],
-      judged: new Map(), scores: new Map(ctx.pids.map(p => [p, 0])), roundScores: new Map() };
+      judged: new Map(), scores: ctx.carried(), roundScores: new Map() };
 
     function startRound() {
       g.round++;
@@ -66,9 +66,15 @@ module.exports = {
     function reveal() {
       const L = g.letter.toLowerCase();
       for (const e of g.entries) {
+        // Evil: matching answers don't just cancel, they cost both players a point; rejected ones cost 2
+        if (ctx.evil && e.status === 'dup') { e.points = -1; g.scores.set(e.pid, g.scores.get(e.pid) - 1); g.roundScores.set(e.pid, g.roundScores.get(e.pid) - 1); }
         if (e.status !== 'ok') continue;
         e.against = [...g.judged.entries()].filter(([voter, set]) => voter !== e.pid && set.has(e.pid)).length;
-        if (e.against > (n - 1) / 2) { e.status = 'invalid'; continue; }
+        if (e.against > (n - 1) / 2) {
+          e.status = 'invalid';
+          if (ctx.evil) { e.points = -2; g.scores.set(e.pid, g.scores.get(e.pid) - 2); g.roundScores.set(e.pid, g.roundScores.get(e.pid) - 2); }
+          continue;
+        }
         e.status = 'valid';
         // one point per word starting with the letter ("Peter Pan" for P = 2)
         e.points = Math.max(1, norm(e.text).split(' ').filter(w => w[0] === L).length);

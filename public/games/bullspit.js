@@ -1,49 +1,50 @@
 (() => {
-  const card = (c, cls = '', attrs = '') => `<span class="bs-card ${cls}" ${attrs}><b>${esc(c.r)}</b><i>${c.s}</i></span>`;
+  const card = (c, cls = '', attrs = '') => `<span class="bs-card ${c.joker || c.r === '🃏' ? 'joker' : ''} ${cls}" ${attrs}><b>${esc(c.r)}</b><i>${c.s}</i></span>`;
   const seatsHTML = v => v.seats.map(s => `<div class="bs-seat ${s.turn ? 'turn' : ''} ${s.dead ? 'dead' : ''}">${avatarHTML(s, 'lg')}<b>${esc(s.name)}</b>
-    <span class="bs-count">${s.dead ? '💀 dead' : `🂠 ${s.cards}`}</span>${s.pulls && !s.dead ? `<small class="muted">🔫 survived ×${s.pulls}</small>` : ''}</div>`).join('');
+    <span class="bs-count">${s.dead ? '💀 dead' : `🂠 ${s.cards}`}</span>${s.dead ? '' : `<small class="bs-odds">🔫 ${s.pulls}/6 · ${s.odds}%</small>`}</div>`).join('');
   // the revolver's cylinder: used chambers are greyed out, the bullet is somewhere in the dark ones
   const cylHTML = (g, spinning) => `<div class="bs-cyl ${spinning ? 'spin' : ''}">${Array.from({ length: g.chambers || 6 }, (_, i) =>
     `<span class="bs-ch ${i < (6 - g.left) ? 'spent' : ''}" style="--i:${i}"></span>`).join('')}</div>`;
   const gunHTML = v => {
     const g = v.gun;
     if (v.phase === 'roulette') return `<div class="bs-roulette">${cylHTML({ ...g, chambers: v.chambers }, true)}
-      <div class="bs-claim">🔫 ${chip(g)} got caught lying. <b>Pull the trigger</b> to stay in the game… <span class="timer"></span></div>
+      <div class="bs-claim">🔫 ${chip(g)} has to <b>pull the trigger</b>… <span class="timer"></span></div>
       <div class="muted">${g.left} chamber${g.left === 1 ? '' : 's'} left · a ${g.odds}% chance of BANG</div></div>`;
     return `<div class="bs-roulette">${g.bang ? '<div class="bs-bang">💥 BANG!</div>' : `${cylHTML({ ...g, left: g.left - 1 }, false)}<div class="bs-click">*click*</div>`}
-      <div class="winner small pop-in">${g.bang ? `💀 ${esc(g.name)} is dead. Their cards go to the grave with them.` : `😮‍💨 ${esc(g.name)} lives… for now.`}${g.auto ? ' <span class="muted">(chickened out, so we pulled it for them)</span>' : ''}</div></div>`;
+      <div class="winner small pop-in">${g.bang ? `💀 ${esc(g.name)} is dead.` : `😮‍💨 ${esc(g.name)} lives… for now.`}${g.auto ? ' <span class="muted">(chickened out, so we pulled it for them)</span>' : ''}</div></div>`;
   };
-  const pileHTML = v => `<div class="bs-pile">${Array.from({ length: Math.min(v.pile, 12) }, (_, i) => `<span class="bs-back" style="--i:${i}"></span>`).join('')}
-    <div class="bs-pile-n">${v.pile ? `${v.pile} in the pile` : 'Empty pile'}</div></div>`;
+  const tableHTML = v => `<div class="bs-pile bs-tablecard"><div class="bs-tc">${v.table}</div><div class="bs-pile-n">Table: <b>${esc(v.tableName)}</b><br><small>🃏 Jokers are wild</small></div></div>`;
   const tauntRow = v => `<div class="taunt-row">${v.taunts.map((t, i) => `<button class="ghost small" data-taunt="${i}">${esc(t)}</button>`).join('')}</div>`;
 
   // ---------- host (TV) ----------
   const host = {
-    key: v => `${v.phase}|${v.plays}`,
+    key: v => `${v.phase}|${v.plays}|${v.round}`,
     html(v) {
       if (v.phase === 'over') {
-        const w = v.scoreboard[0];
-        return `<div class="center">${avatarHTML(v.winner, 'xl')}</div><div class="winner pop-in">🃏 ${esc(v.winner.name)} ${w && w.score ? 'is the last one alive and wins!' : 'ran out of cards and wins!'}</div>
+        return `<div class="center">${v.winner ? avatarHTML(v.winner, 'xl') : ''}</div><div class="winner pop-in">🃏 ${v.winner ? `${esc(v.winner.name)} is the last one alive!` : 'Nobody made it out alive.'}</div>
           <div class="bs-awards">${v.awards.map(a => `<div class="card">${a.label}<br>${chip(a)} ×${a.v}</div>`).join('')}</div>
-          <div class="center">${v.scoreboard.slice(1).map(p => chip({ ...p, name: p.dead ? `${p.name}: 💀` : `${p.name}: ${p.score} left` })).join('')}</div>
+          <div class="center">${v.scoreboard.slice(1).map((p, i) => chip({ ...p, name: `#${i + 2} ${p.name}${p.dead ? ' 💀' : ''}` })).join('')}</div>
           <div class="center muted">Back to the lobby in <span class="timer"></span></div>`;
       }
       let mid = '';
-      if (v.phase === 'turn') mid = `<div class="bs-claim">${chip(v.turn)} must play <b class="gold">${esc(v.rankName)}</b>… <span class="timer"></span></div>`;
-      if (v.phase === 'call') mid = `<div class="bs-claim pop-in">${chip(v.claim)} played <b class="bs-big">${v.claim.count} × ${esc(v.claim.rankName)}</b>${v.claim.auto ? ' <span class="muted">(panicked at the buzzer)</span>' : ''}</div>
-          <div class="bs-callout">Anyone calling <b>BULL SPIT</b>? 🐂💩 <span class="timer"></span></div>${timebar()}`;
+      if (v.phase === 'deal') mid = `<div class="bs-claim pop-in">Round ${v.round}: new hands, new table card.</div><div class="bs-big pop-in">Everyone plays <b class="gold">${esc(v.tableName)}</b></div>`;
+      if (v.phase === 'turn') {
+        const lastLine = v.last ? `<div class="bs-claim pop-in">${chip(v.last)} played <b class="bs-big">${v.last.count} × ${esc(v.tableName)}</b>${v.last.auto ? ' <span class="muted">(panicked at the buzzer)</span>' : ''}</div>` : '';
+        mid = `${lastLine}<div class="bs-callout">${chip(v.turn)} ${v.forced ? '<b>has to call LIAR</b> (nobody else has cards)' : v.last ? 'plays on… or calls <b>LIAR</b>?' : 'opens the round'} <span class="timer"></span></div>${timebar()}`;
+      }
       if (v.phase === 'reveal') {
         const d = v.verdict;
-        mid = `<div class="bs-claim">${chip(d.caller)} called BULL SPIT on ${chip(d.claimant)}'s ${d.count} × ${esc(d.rankName)}!</div>
+        mid = `<div class="bs-claim">${chip(d.caller)} called LIAR on ${chip(d.claimant)}'s ${d.count} × ${esc(d.table)}!</div>
           <div class="bs-reveal">${d.cards.map((c, i) => card(c, `flip ${c.ok ? 'ok' : 'bad'}`, `style="animation-delay:${0.3 + i * 0.25}s"`)).join('')}</div>
-          <div class="winner small pop-in" style="animation-delay:${0.5 + d.cards.length * 0.25}s">${d.lie ? '🔥 LIAR! ' : '😇 It was the truth! '}${esc(d.loser.name)} eats ${d.eaten} card${d.eaten === 1 ? '' : 's'} 🤮${d.lie ? ' …and grabs the revolver 🔫' : ''}</div>`;
+          <div class="winner small pop-in" style="animation-delay:${0.5 + d.cards.length * 0.25}s">${d.lie ? `🔥 LIAR! ${esc(d.loser.name)} grabs the revolver 🔫` : `😇 It was the truth! ${esc(d.loser.name)} called it wrong and grabs the revolver 🔫`}</div>`;
       }
       if (v.phase === 'roulette' || v.phase === 'shot') mid = gunHTML(v);
-      return `<div class="bs-table">${pileHTML(v)}<div class="bs-mid">${mid}</div></div>
+      return `<div class="bs-table">${tableHTML(v)}<div class="bs-mid">${mid}</div></div>
         <div class="bs-seats">${seatsHTML(v)}</div><div class="taunts"></div>`;
     },
     mount(el, v) {
-      if (v.phase === 'call') Sfx.play('place');
+      if (v.phase === 'deal') Sfx.play('whoosh');
+      if (v.phase === 'turn' && v.last) Sfx.play('place');
       if (v.phase === 'reveal') { Sfx.play('drum'); setTimeout(() => Sfx.play(v.verdict.lie ? 'airhorn' : 'boo'), 900); }
       if (v.phase === 'roulette') Sfx.play('sus');
       if (v.phase === 'shot') {
@@ -57,37 +58,38 @@
   // ---------- phone ----------
   let selected = new Set();
   const player = {
-    key: v => `${v.phase}|${v.plays}|${v.myTurn}`,
+    key: v => `${v.phase}|${v.plays}|${v.round}|${v.myTurn}`,
     html(v) {
-      if (v.phase === 'over') return `<div class="big pop-in">${v.rank === 1 ? '🏆 You win!' : v.dead ? `💀 #${v.rank}: you died` : `#${v.rank}: ${v.score} cards left`}</div>`;
+      if (v.phase === 'over') return `<div class="big pop-in">${v.rank === 1 ? '🏆 Last one alive. You win!' : v.dead ? `💀 #${v.rank}: you died` : `#${v.rank}`}</div>`;
       if (v.phase === 'shot') {
         const mine = v.gun.name === S.me.name;
         return `<div class="big pop-in">${v.gun.bang ? (mine ? '💥 BANG. You\'re dead. 💀' : `💥 ${esc(v.gun.name)} is dead!`) : (mine ? '*click* 😮‍💨 You live!' : `*click* ${esc(v.gun.name)} survives`)}</div>`;
       }
       if (v.dead) return `<div class="big">💀 You're dead</div><p class="center">Ghosts can still trash-talk.</p>${tauntRow(v)}`;
       if (v.phase === 'roulette') {
-        if (v.myGun) return `<div class="big shake">🔫 You got caught!</div><p class="center">Pull the trigger to stay in the game.<br><b>${v.gun.left}</b> chamber${v.gun.left === 1 ? '' : 's'} left · ${v.gun.odds}% chance of BANG</p>
+        if (v.myGun) return `<div class="big shake">🔫 Your turn with the revolver</div><p class="center"><b>${v.gun.left}</b> chamber${v.gun.left === 1 ? '' : 's'} left · ${v.gun.odds}% chance of BANG</p>
           <button id="pullBtn" class="bs-call">🔫 PULL THE TRIGGER</button><p class="center muted small">Wait too long and we pull it for you. <span class="timer"></span></p>`;
         return `<div class="big">😬 ${esc(v.gun.name)} has the revolver…</div><p class="center muted">${v.gun.odds}% chance of BANG</p>${tauntRow(v)}`;
       }
       let top = '';
-      if (v.phase === 'turn') top = v.myTurn
-        ? `<div class="bs-ptop mine">Your turn: play <b>${esc(v.rankName)}</b> (or lie 😏) <span class="timer"></span></div>`
-        : `<div class="bs-ptop">${esc(v.turn.name)} is playing ${esc(v.rankName)}…</div>`;
-      if (v.phase === 'call') top = v.canCall
-        ? `<div class="bs-ptop">${esc(v.claim.name)} says <b>${v.claim.count} × ${esc(v.claim.rankName)}</b></div><button id="callBtn" class="bs-call">🐂💩 BULL SPIT!</button>`
-        : `<div class="bs-ptop mine">Keep a straight face… 😐 <span class="timer"></span></div>`;
+      if (v.phase === 'deal') top = `<div class="big pop-in">Table card: <span class="gold">${esc(v.tableName)}</span></div><p class="center muted">🃏 Jokers count as anything.</p>`;
+      if (v.phase === 'turn') {
+        if (!v.myTurn) top = `<div class="bs-ptop">Table: <b>${esc(v.tableName)}</b> · ${esc(v.turn.name)}'s turn…</div>`;
+        else if (v.mustCall) top = `<div class="bs-ptop mine">Nobody else has cards. ${esc(v.last.name)} says <b>${v.last.count} × ${esc(v.tableName)}</b> <span class="timer"></span></div><button id="callBtn" class="bs-call">🤥 LIAR!</button>`;
+        else top = `<div class="bs-ptop mine">${v.last ? `${esc(v.last.name)} says <b>${v.last.count} × ${esc(v.tableName)}</b>.` : 'You open the round.'} Play 1–${v.maxPlay} as <b>${esc(v.tableName)}</b>${v.canCall ? ', or call LIAR' : ''} <span class="timer"></span></div>
+          ${v.canCall ? '<button id="callBtn" class="bs-call">🤥 LIAR!</button>' : ''}`;
+      }
       if (v.phase === 'reveal') {
         const d = v.verdict;
-        top = `<div class="big pop-in">${d.loser.name === S.me.name ? `🤮 You eat ${d.eaten} card${d.eaten === 1 ? '' : 's'}` : d.lie ? `🔥 ${esc(d.claimant.name)} lied!` : '😇 It was true!'}</div>`;
+        top = `<div class="big pop-in">${d.loser.name === S.me.name ? '🔫 Uh oh. That\'s you on the revolver.' : d.lie ? `🔥 ${esc(d.claimant.name)} lied!` : `😇 It was true! ${esc(d.caller.name)} called wrong.`}</div>`;
       }
       return `${top}
-        <div class="bs-hand ${v.myTurn ? 'pick' : ''}" id="hand">${v.hand.map(c => card(c, selected.has(c.id) ? 'sel' : '', `data-id="${c.id}"`)).join('')}</div>
-        ${v.myTurn ? `<button id="playBtn" class="wide" disabled>Pick 1–${v.maxPlay} cards</button>` : ''}
-        <div class="center muted small">${v.hand.length} cards in your hand</div>${tauntRow(v)}`;
+        <div class="bs-hand ${v.canPlay ? 'pick' : ''}" id="hand">${v.hand.map(c => card(c, selected.has(c.id) ? 'sel' : '', `data-id="${c.id}"`)).join('')}</div>
+        ${v.canPlay ? `<button id="playBtn" class="wide" disabled>Pick 1–${v.maxPlay} cards</button>` : ''}
+        <div class="center muted small">${v.hand.length} card${v.hand.length === 1 ? '' : 's'} · your revolver: ${v.myOdds}% chance of BANG next pull</div>${tauntRow(v)}`;
     },
     mount(el, v) {
-      if (!v.myTurn) selected = new Set();
+      if (!v.canPlay) selected = new Set();
       const pb = el.querySelector('#pullBtn');
       if (pb) {
         buzz([100, 60, 100]);
@@ -100,11 +102,11 @@
         el.querySelectorAll('#hand [data-id]').forEach(c => c.classList.toggle('sel', selected.has(c.dataset.id)));
         if (playBtn) {
           playBtn.disabled = !selected.size;
-          playBtn.textContent = selected.size ? `Play ${selected.size} as ${v.rankName} 🤫` : `Pick 1–${v.maxPlay} cards`;
+          playBtn.textContent = selected.size ? `Play ${selected.size} as ${v.tableName} 🤫` : `Pick 1–${v.maxPlay} cards`;
         }
       };
-      if (v.myTurn) {
-        Sfx.play('ding'); buzz(60);
+      if (v.myTurn) { Sfx.play('ding'); buzz(60); }
+      if (v.canPlay) {
         el.querySelector('#hand').onclick = e => {
           const c = e.target.closest('[data-id]');
           if (!c) return;
@@ -131,12 +133,12 @@
     intro: {
       emoji: '🃏', title: 'Bull Spit',
       rules: [
-        'Everyone gets 13 cards on their phone. Goal: be the first to get rid of them all.',
-        'On your turn you must play the next rank: Aces, then 2s, 3s… up to Kings, then Aces again.',
-        'Play 1–4 cards face down. Don\'t have the right ones? <b>Lie.</b> Nobody can see them… yet.',
-        'After every play, anyone can hit <b>BULL SPIT!</b> If it was a lie, the liar eats the whole pile. If it was true, the caller eats it.',
-        'Caught lying? You also play <b>Russian roulette</b> 🔫: 6 chambers, 1 bullet, worse odds every time you get caught. BANG = you\'re out.',
-        'Empty your hand (and survive the call) or be the last one alive to win. 😏',
+        'The deck: 6 Kings, 6 Queens, 6 Aces and 2 <b>Jokers</b> (wild). Every round you get <b>5 cards</b> and the TV picks a <b>table card</b>.',
+        'On your turn, play <b>1–3 cards</b> face down and claim they\'re all the table card. Don\'t have any? <b>Lie.</b>',
+        'The <b>next player</b> either plays on, or calls <b>LIAR!</b> on you. Cards flip over.',
+        'Any card that isn\'t the table card or a Joker? The liar pulls the trigger 🔫. All good? The <b>caller</b> was wrong and pulls the trigger instead.',
+        'Your revolver has 6 chambers and 1 bullet, and every pull you survive makes the next one deadlier. Then everyone gets a fresh hand.',
+        'Out of cards? You\'re skipped. If nobody else has cards, you <b>must</b> call. Last one alive wins.',
       ],
     },
     host,

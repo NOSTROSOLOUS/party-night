@@ -30,15 +30,17 @@ module.exports = {
   id: 'acro', name: 'Last Acro Standing', emoji: '🔠',
   tagline: 'Fill in the acronym with words nobody has used. Stall and you\'re out',
   minPlayers: 3, maxPlayers: 16,
+  evilKeepsTime: true, // its own evil clock (the shared 15% Evil time cut would desync the turn timer it shows)
   makeAcronym, wordKey,
   create(ctx) {
     // turns start at 60s and get 5s shorter every round (never below 15s)
-    const S = { intro: 15, turn: 60, shrink: 5, minTurn: 15, vote: 20, verdict: 4, out: 6, perAnswer: 100, winBonus: 500 };
+    // Evil: the clock shrinks twice as fast, down to 10 seconds
+    const S = { intro: 15, turn: 60, shrink: ctx.evil ? 10 : 5, minTurn: ctx.evil ? 10 : 15, vote: 20, verdict: 4, out: 6, perAnswer: 100, winBonus: 500 };
     const g = {
       acronym: makeAcronym(), order: shuffle([...ctx.pids]), alive: [], idx: 0, rotation: 1,
       burned: new Map(), history: [], out: [], answer: null, votes: new Map(), verdict: null,
       turnLen: S.turn, turnEnd: 0, turnTotal: 0,
-      scores: new Map(ctx.pids.map(p => [p, 0])), lastOut: null, tries: 0,
+      scores: ctx.carried(), lastOut: null, tries: 0,
     };
     g.alive = [...g.order];
     const current = () => g.alive[g.idx];

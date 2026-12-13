@@ -1,13 +1,16 @@
 // Scribble Chain: drawing telephone. Everyone writes a prompt, passes it on to be drawn, the drawing is
 // passed on to be described, and so on. At the end every chain is replayed on the big screen. No points.
 const { timing, clean, shuffle } = require('./util');
+// 😈 Evil mode: tacked onto every starting prompt
+const DEVIL_EDITS = [', but it\'s on fire', ', but haunted', ' in hell', ', but evil', ', with too many teeth', ', at a funeral',
+  ', but it\'s a crime scene', ' who sold their soul', ', screaming', ', but cursed', ' with glowing red eyes', ', in a dumpster fire'];
 
 module.exports = {
   id: 'scribble', name: 'Scribble Chain', emoji: '✏️',
   tagline: 'Write, draw, guess, repeat. Watch the chaos unfold',
   minPlayers: 3, maxPlayers: 16,
   create(ctx) {
-    const S = { intro: 10, write: 45, draw: 90, guess: 45, grace: 3, chainIntro: 3, showText: 4, showImage: 5.5 };
+    const S = { intro: 10, write: 45, draw: ctx.evil ? 50 : 90, guess: ctx.evil ? 30 : 45, grace: 3, chainIntro: 3, showText: 4, showImage: 5.5 };
     const n = ctx.pids.length;
     // An even number of steps so every chain ends on a drawing, and never more steps than players,
     // so no chain ever comes back to someone who has already seen it (odd player counts: n - 1 steps).
@@ -111,8 +114,10 @@ module.exports = {
         if (k === 'draw') {
           chain.entries[g.step] = { type: 'draw', pid, img: ctx.saveImage(data.img) };
         } else {
-          const text = clean(data.text, 80);
+          let text = clean(data.text, 80);
           if (!text && !data.auto) return { error: 'Type something first' };
+          // Evil: the Devil secretly edits every starting prompt before it's passed on
+          if (ctx.evil && k === 'write' && text) text += DEVIL_EDITS[Math.floor(Math.random() * DEVIL_EDITS.length)];
           chain.entries[g.step] = { type: 'text', pid, text: text || '(ran out of time)' };
         }
         g.submitted.add(pid);

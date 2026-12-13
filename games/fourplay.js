@@ -60,9 +60,30 @@ module.exports = {
       g.last = { r, c, panic, by: g.turn };
       const line = lineAt(g.board, r, c);
       if (line) { g.winLine = line; g.winner = g.turn; g.wins.set(cur(), g.wins.get(cur()) + 1); return endBoard(); }
+      if (ctx.evil && g.moves % 4 === 0 && explode()) return;
       if (!legal().length) { g.winner = -1; return endBoard(); }
       g.turn = (g.turn + 1) % n;
       startTurn();
+    }
+    // Evil: every 4th disc, a random disc on the board EXPLODES and everything above it falls down.
+    // If the falling discs make four in a row, that player wins (yes, even on someone else's turn).
+    function explode() {
+      const filled = [];
+      for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) if (g.board[r][c] !== -1) filled.push([r, c]);
+      if (filled.length < 3) return false;
+      const [r0, c0] = filled[Math.floor(Math.random() * filled.length)];
+      for (let r = r0; r > 0; r--) g.board[r][c0] = g.board[r - 1][c0];
+      g.board[0][c0] = -1;
+      g.last = { r: r0, c: c0, boom: true, by: g.turn };
+      ctx.announce('💣', 'KABOOM!', `A disc in column ${c0 + 1} exploded. Everything above it falls…`);
+      for (const order of [[(g.turn + 1) % n, g.turn], [g.turn]]) {
+        for (const who_ of order) for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) {
+          if (g.board[r][c] !== who_) continue;
+          const line = lineAt(g.board, r, c);
+          if (line) { g.winLine = line; g.winner = who_; g.wins.set(seats[who_], g.wins.get(seats[who_]) + 1); endBoard(); return true; }
+        }
+      }
+      return false;
     }
     function endBoard() {
       ctx.cancel(g.cpuTimer);

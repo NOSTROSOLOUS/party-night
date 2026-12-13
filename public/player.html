@@ -35,6 +35,11 @@
 <script src="/games/fourplay.js"></script>
 <script src="/games/bullspit.js"></script>
 <script src="/games/mutiny.js"></script>
+<script src="/games/size.js"></script>
+<script src="/games/drip.js"></script>
+<script src="/games/squiggle.js"></script>
+<script src="/games/customs.js"></script>
+<script src="/games/law.js"></script>
 <script>
 const app = document.getElementById('app');
 const fit = autoFit(app, 0.72); // phones: shrink to fit, but never below 72% (then it scrolls)
@@ -154,8 +159,9 @@ function editProfile(msg = '') {
 function render() {
   const v = S.view;
   Clock.set(v);
+  Evil.sync(S, false);
   top_.innerHTML = `${chip(S.me)}
-    <span class="muted">${S.gameEmoji} ${esc(S.gameName)} <span class="timer"></span></span>`;
+    <span class="muted">${S.evil ? '😈' : S.gameEmoji} ${esc(Evil.title(S, S.gameName))} <span class="timer"></span></span>`;
   // keep the profile editor open while it's in use (closes if a game starts with this player in it)
   if (editingProfile) {
     if (!S.inGame) return;
@@ -168,11 +174,11 @@ function render() {
 
   let k, html, mod = null;
   if (S.screen === 'lobby') {
-    k = 'lobby|' + JSON.stringify(S.lobby) + '|' + S.gameName;
+    k = 'lobby|' + JSON.stringify(S.lobby) + '|' + S.gameName + '|' + S.evil;
     html = `<div class="big pop-in">You're in! 🙌</div>
       <div class="center">${avatarHTML(S.me, 'xl')}<div><b>${esc(S.me.name)}</b></div>
         <button class="ghost small" onclick="editProfile()">✏️ Edit name & picture</button></div>
-      <p class="center muted">Next up: <b>${S.gameEmoji} ${esc(S.gameName)}</b><br>Waiting for the host to start…</p>
+      <p class="center muted">Next up: <b>${S.evil ? '😈 Evil' : S.gameEmoji} ${esc(S.gameName)}</b><br>Waiting for the host to start…</p>
       <div class="center">${S.lobby.map(p => chip(p)).join('')}</div>`;
   } else if (!v) {
     k = 'watching|' + JSON.stringify(S.me);
@@ -180,7 +186,7 @@ function render() {
       <div class="center"><button class="ghost small" onclick="editProfile()">✏️ Edit name & picture</button></div>`;
   } else if (v.phase === 'intro') {
     k = 'intro';
-    html = introHTML(G, false);
+    html = introHTML(G, false) + Evil.twistHTML(S);
   } else if (v.phase === 'error') {
     k = 'error';
     html = '<div class="big">Hmm…</div><p class="center muted">Something went wrong showing this screen.</p>';

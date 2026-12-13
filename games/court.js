@@ -15,13 +15,12 @@ const SENTENCES = ['10 years of listening to a ringtone on loop', 'Community ser
 module.exports = {
   id: 'court', name: 'Kangaroo Court', emoji: '🦘',
   tagline: 'You\'re accused of something absurd. Talk your way out of it',
-  minPlayers: 3, maxPlayers: 12,
-  create(ctx) {
+  minPlayers: 3, maxPlayers: 12,  create(ctx) {
     const n = ctx.pids.length;
     const S = { intro: 15, write: 70, trial: 18, verdict: 7, maxLen: 140, acquit: 200, juror: 50 };
     const crimes = shuffle([...CRIMES]);
     const g = { cases: shuffle([...ctx.pids]).map((pid, i) => ({ pid, crime: crimes[i % crimes.length], defense: '' })),
-      idx: -1, votes: new Map(), verdict: null, scores: new Map(ctx.pids.map(p => [p, 0])), gained: new Map() };
+      idx: -1, votes: new Map(), verdict: null, scores: ctx.carried(), gained: new Map() };
     const add = (pid, pts) => { g.scores.set(pid, g.scores.get(pid) + pts); g.gained.set(pid, (g.gained.get(pid) || 0) + pts); };
     const curCase = () => g.cases[g.idx];
     const jury = () => ctx.pids.filter(p => p !== curCase().pid);
@@ -36,8 +35,10 @@ module.exports = {
     function verdict() {
       const c = curCase(), j = jury();
       const guilty = j.filter(p => g.votes.get(p) === true).length, innocent = j.filter(p => g.votes.get(p) === false).length;
-      const acquitted = innocent >= guilty; // ties go to the defendant: innocent until proven hilarious
+      // ties go to the defendant: innocent until proven hilarious. (Evil: the hanging judge says ties hang you.)
+      const acquitted = ctx.evil ? innocent > guilty : innocent >= guilty;
       if (acquitted) add(c.pid, S.acquit);
+      else if (ctx.evil) add(c.pid, -150);
       j.forEach(p => { if (g.votes.has(p) && g.votes.get(p) === !acquitted) add(p, S.juror); });
       g.verdict = { acquitted, guilty, innocent, sentence: acquitted ? '' : SENTENCES[Math.floor(Math.random() * SENTENCES.length)],
         votes: j.filter(p => g.votes.has(p)).map(p => ({ ...ctx.who(p), guilty: g.votes.get(p) })) };

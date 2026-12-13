@@ -14,7 +14,7 @@ module.exports = {
   create(ctx) {
     const S = { intro: 15, write: 100, guess: 20, reveal: 8, maxLen: 90, spot: 100, fool: 100, fooledAll: 100 };
     const g = { sets: new Map(), order: shuffle([...ctx.pids]), idx: -1, guesses: new Map(), result: null,
-      scores: new Map(ctx.pids.map(p => [p, 0])), gained: new Map() };
+      scores: ctx.carried(), gained: new Map() };
     const add = (pid, pts) => { g.scores.set(pid, g.scores.get(pid) + pts); g.gained.set(pid, (g.gained.get(pid) || 0) + pts); };
     const author = () => g.order[g.idx];
     const guessers = () => ctx.pids.filter(p => p !== author());
@@ -32,6 +32,11 @@ module.exports = {
       const right = gs.filter(p => g.guesses.get(p) === set.lie), fooled = gs.filter(p => g.guesses.has(p) && g.guesses.get(p) !== set.lie);
       right.forEach(p => add(p, S.spot));
       add(author(), fooled.length * S.fool + (gs.length > 1 && fooled.length === gs.length ? S.fooledAll : 0));
+      if (ctx.evil) {
+        // Evil: every fooled guesser PAYS the liar 50, and everyone who caught the lie takes 50 from the liar
+        fooled.forEach(p => { add(p, -50); add(author(), 50); });
+        right.forEach(p => { add(p, 50); add(author(), -50); });
+      }
       g.result = { lie: set.lie, fooledAll: gs.length > 1 && fooled.length === gs.length,
         picks: set.items.map((_, i) => gs.filter(p => g.guesses.get(p) === i).map(ctx.who)) };
       ctx.phase(g, 'reveal', S.reveal, nextUp);

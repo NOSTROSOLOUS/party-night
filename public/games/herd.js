@@ -70,7 +70,7 @@
           if (!v.myAnswer) msg = 'You didn\'t answer 😴';
           else if (v.isSheep) msg = `🖤🐑 Black Sheep! −${v.sheepPenalty}`;
           else if (!v.matched) msg = 'Nobody agreed with you 😬';
-          else msg = `${v.matched} ${v.matched === 1 ? 'person' : 'people'} agreed! +${v.gained}`;
+          else msg = `${v.matched} ${v.matched === 1 ? 'person' : 'people'} agreed! ${pts(v.gained)}`;
           return `<div class="big pop-in">${msg}</div>
             ${v.inHerd ? '<p class="center">🐑 You\'re in the herd! (bonus included)</p>' : ''}
             <p class="center muted">You said <b>${esc(v.myAnswer || '…')}</b> · #${v.rank} with ${v.score}</p>`;

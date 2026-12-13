@@ -133,6 +133,13 @@ const Sfx = (() => {
     gavel: () => [0, 0.16, 0.42].forEach((at, i) => { tone(i === 2 ? 140 : 190, at, 0.12, 'triangle', 0.5, 70); noise(at, 0.05, 0.4, 2500, 900); }),
     cash: () => { tone(1568, 0, 0.08, 'square', 0.07); tone(2093, 0.07, 0.25, 'square', 0.07); noise(0, 0.12, 0.06, 5000, 9000); },
     sus: () => [311, 294, 277, 262].forEach((f, i) => tone(f, i * 0.18, 0.2, 'sawtooth', 0.08)),
+    // 😈 a cackle: falling "ha"s through a growl, over a low drone
+    evil: () => {
+      tone(55, 0, 1.6, 'sawtooth', 0.12, 41);
+      [0, 0.17, 0.34, 0.51, 0.7].forEach((at, i) => { tone(330 - i * 25, at, 0.13, 'sawtooth', 0.14, 220 - i * 20); tone(165 - i * 12, at, 0.13, 'square', 0.06); });
+    },
+    // the Devil's Deal stinger: a tritone stab and a gong-ish rumble
+    devil: () => { [0, 0.02].forEach(at => { tone(146.8, at, 0.9, 'sawtooth', 0.12); tone(207.7, at, 0.9, 'sawtooth', 0.1); }); noise(0, 1.1, 0.18, 200, 60); },
   };
   // An original hard-hitting boom-bap loop (92 BPM) for Bar Fight: punchy kick, fat snare, closed + open hats,
   // a sub bass line and minor chord stabs (Am, F, G, E), all glued together by a compressor.
@@ -229,7 +236,10 @@ function padOpsToActions(ops) {
   }
   return actions;
 }
-function DrawPad(container, { transparent = false, onOp = null, initial = null, viewOnly = false, k = 1 } = {}) {
+// guide: a CSS background shown behind the canvas (never exported), e.g. a mannequin to draw clothes on.
+// base: strokes [{ color, size, pts }] that are always drawn on top and can't be undone, cleared or erased
+//       (Squiggle Struggle's shared starting lines).
+function DrawPad(container, { transparent = false, onOp = null, initial = null, viewOnly = false, k = 1, guide = null, base = null } = {}) {
   const W = 480, H = 360;
   const r1 = v => Math.round(v * 10) / 10;
   container.innerHTML = viewOnly ? `<div class="pad view"><canvas width="${W * k}" height="${H * k}"></canvas></div>` : `<div class="pad">
@@ -246,6 +256,9 @@ function DrawPad(container, { transparent = false, onOp = null, initial = null, 
       <button type="button" class="ghost" data-a="undo">↶ Undo</button><button type="button" class="ghost" data-a="clear">🗑 Clear</button>
     </div></div>`;
   const cv = container.querySelector('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  if (guide) { cv.style.background = guide; cv.style.backgroundSize = '100% auto'; }
+  const baseStrokes = (base || []).map(b => ({ type: 'stroke', color: b.color || '#111111', size: b.size || 8, erase: false, pts: b.pts }));
+  const drawBase = () => baseStrokes.forEach(b => drawStroke(b));
   cx.setTransform(k, 0, 0, k, 0, 0); // draw in 480x360 units whatever the pixel size
   let color = PAD_COLORS[0], size = 10, tool = 'brush', actions = initial ? padOpsToActions(initial) : [], cur = null;
   const emit = o => { if (onOp) onOp(o); };
@@ -274,28 +287,61 @@ function DrawPad(container, { transparent = false, onOp = null, initial = null, 
     const s = (y0 * W + x0) * 4;
     const tr = d[s], tg = d[s + 1], tb = d[s + 2], ta = d[s + 3];
     if (tr === fr && tg === fg && tb === fb && ta === 255) return;
-    const TOL = 60; // fills over anti-aliased stroke edges too
+    const TOL = 36; // a little give for soft stroke edges, but similar colors (purple vs pink) still count as a wall
     // on a see-through area only the transparency matters (the hidden color of clear pixels is meaningless)
     const match = ta === 0
       ? i => d[i + 3] <= TOL
       : i => Math.abs(d[i] - tr) <= TOL && Math.abs(d[i + 1] - tg) <= TOL && Math.abs(d[i + 2] - tb) <= TOL && Math.abs(d[i + 3] - ta) <= TOL;
-    const seen = new Uint8Array(W * H);
+    const N = W * H, open = new Uint8Array(N);
+    for (let p = 0; p < N; p++) open[p] = match(p * 4) ? 1 : 0;
+    // Gap closing: hand-drawn outlines often miss closing by a pixel or two. Thicken every wall by R pixels,
+    // fill inside the thickened walls, then grow the fill back out to the real walls (it can't escape through
+    // a gap narrower than about 2R+1 pixels).
+    const R = Math.max(1, Math.round(2 * k));
+    let wall = new Uint8Array(N);
+    for (let p = 0; p < N; p++) wall[p] = open[p] ? 0 : 1;
+    for (let r = 0; r < R; r++) {
+      const next = wall.slice();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const p = y * W + x;
+        if (wall[p]) continue;
+        if ((x > 0 && wall[p - 1]) || (x < W - 1 && wall[p + 1]) || (y > 0 && wall[p - W]) || (y < H - 1 && wall[p + W])) next[p] = 1;
+      }
+      wall = next;
+    }
+    // clicked right next to a line (inside the thickened wall)? then fill without gap closing
+    const seed = y0 * W + x0;
+    const passable = wall[seed] ? (p => open[p] === 1) : (p => open[p] === 1 && !wall[p]);
+    const seen = new Uint8Array(N);
     const stack = [x0, y0];
     while (stack.length) {
       const y = stack.pop(), x = stack.pop();
       let lx = x;
-      while (lx >= 0 && !seen[y * W + lx] && match((y * W + lx) * 4)) lx--;
+      while (lx >= 0 && !seen[y * W + lx] && passable(y * W + lx)) lx--;
       lx++;
       let up = false, down = false;
       for (let cxp = lx; cxp < W; cxp++) {
         const p = y * W + cxp;
-        if (seen[p] || !match(p * 4)) break;
+        if (seen[p] || !passable(p)) break;
         seen[p] = 1;
-        d[p * 4] = fr; d[p * 4 + 1] = fg; d[p * 4 + 2] = fb; d[p * 4 + 3] = 255;
-        if (y > 0) { const q = p - W; const m = !seen[q] && match(q * 4); if (m && !up) { stack.push(cxp, y - 1); up = true; } else if (!m) up = false; }
-        if (y < H - 1) { const q = p + W; const m = !seen[q] && match(q * 4); if (m && !down) { stack.push(cxp, y + 1); down = true; } else if (!m) down = false; }
+        if (y > 0) { const q = p - W; const m = !seen[q] && passable(q); if (m && !up) { stack.push(cxp, y - 1); up = true; } else if (!m) up = false; }
+        if (y < H - 1) { const q = p + W; const m = !seen[q] && passable(q); if (m && !down) { stack.push(cxp, y + 1); down = true; } else if (!m) down = false; }
       }
     }
+    // grow back out over the thickened band, up to the real walls
+    if (!wall[seed]) {
+      for (let r = 0; r <= R; r++) {
+        const add = [];
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const p = y * W + x;
+          if (seen[p] || !open[p]) continue;
+          if ((x > 0 && seen[p - 1]) || (x < W - 1 && seen[p + 1]) || (y > 0 && seen[p - W]) || (y < H - 1 && seen[p + W])) add.push(p);
+        }
+        if (!add.length) break;
+        for (const p of add) seen[p] = 1;
+      }
+    }
+    for (let p = 0; p < N; p++) if (seen[p]) { d[p * 4] = fr; d[p * 4 + 1] = fg; d[p * 4 + 2] = fb; d[p * 4 + 3] = 255; }
     // Close the gap: the soft (anti-aliased) pixels along the outline keep a thin halo of the old color.
     // Grow the fill into them, swapping out only the share of each pixel that was background.
     const rings = ta === 0 ? 2 : 1;
@@ -328,7 +374,10 @@ function DrawPad(container, { transparent = false, onOp = null, initial = null, 
   function redraw() {
     cx.globalCompositeOperation = 'source-over';
     if (transparent) cx.clearRect(0, 0, W, H); else { cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); }
-    actions.forEach(apply);
+    // replay exactly like it was drawn: the locked lines are there from the start (so old fills stay inside
+    // them after an undo) and go back on top after every stroke and fill
+    drawBase();
+    actions.forEach(a => { apply(a); if (baseStrokes.length) drawBase(); });
   }
   // draws the newest points of a stroke (from index `from` on)
   function segment(a, from) {
@@ -354,7 +403,7 @@ function DrawPad(container, { transparent = false, onOp = null, initial = null, 
   cv.addEventListener('pointerdown', e => {
     e.preventDefault();
     const [x, y] = pos(e);
-    if (tool === 'fill') { const a = { type: 'fill', x, y, color }; actions.push(a); apply(a); emit({ t: 'f', x, y, c: color }); Sfx.play('pop'); return; }
+    if (tool === 'fill') { const a = { type: 'fill', x, y, color }; actions.push(a); apply(a); drawBase(); emit({ t: 'f', x, y, c: color }); Sfx.play('pop'); return; }
     cv.setPointerCapture(e.pointerId);
     cur = { type: 'stroke', color, size, erase: tool === 'erase', pts: [[x, y]] };
     actions.push(cur);
@@ -371,7 +420,7 @@ function DrawPad(container, { transparent = false, onOp = null, initial = null, 
     cx.globalCompositeOperation = 'source-over';
     emit({ t: 'p', p: [[x, y]] });
   });
-  const end = () => { cur = null; };
+  const end = () => { if (cur && baseStrokes.length) drawBase(); cur = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 
   const pickColor = (c, el) => {
@@ -485,6 +534,50 @@ function tauntBubble(el, t) {
   box.appendChild(b);
   setTimeout(() => b.remove(), 4200);
 }
+
+// signed points: +100 / −100 (evil twists can take points away)
+const pts = n => (n < 0 ? `−${-n}` : `+${n}`);
+
+// ---------- 😈 Evil mode ----------
+// Called on every state update by the TV and the phones: switches the hellish theme on/off and pops up the
+// Devil's announcements (score heists, rule changes...).
+const Evil = (() => {
+  let on = null, seen = 0;
+  const TAUNTS = ['Mwahaha.', 'Nobody is safe.', 'Trust no one.', 'The Devil is watching.', 'Pain is just fun with consequences.',
+    'Your soul looks delicious.', 'Rules? Cute.', 'Suffer beautifully.'];
+  return {
+    sync(S, big) {
+      const now = !!S.evil;
+      if (now !== on) {
+        document.body.classList.toggle('evil', now);
+        if (on !== null && now) Sfx.play('evil');
+        on = now;
+      }
+      const d = S.devil;
+      if (d && d.id !== seen) {
+        const first = seen === 0 && !big; // a phone that (re)connects shouldn't replay an old announcement
+        seen = d.id;
+        if (!first) this.pop(d, big);
+      }
+    },
+    pop(d, big) {
+      document.querySelectorAll('.devil-pop').forEach(x => x.remove());
+      const el = document.createElement('div');
+      el.className = `devil-pop ${big ? 'big' : ''}`;
+      el.innerHTML = `<div class="devil-emoji">${d.emoji}</div><b>${esc(d.title)}</b><p>${esc(d.text)}</p>`;
+      document.body.appendChild(el);
+      Sfx.play('devil'); buzz([60, 40, 120]);
+      setTimeout(() => el.classList.add('out'), big ? 6000 : 4500);
+      setTimeout(() => el.remove(), big ? 6800 : 5300);
+    },
+    // the twist banner on the rules screen
+    twistHTML(S) {
+      if (!S.evilTwist) return '';
+      return `<div class="evil-twist pop-in"><span>😈 EVIL TWIST</span>${S.evilTwist}<small>${TAUNTS[Math.floor(Math.random() * TAUNTS.length)]}</small></div>`;
+    },
+    title: (S, name) => (S.evil ? `Evil ${name}` : name),
+  };
+})();
 
 function scoreList(list, highlight) {
   return `<div class="scores">${list.map((p, i) => `<div class="row slide-in ${highlight === p.name ? 'me' : ''}" style="animation-delay:${i * 0.08}s">

@@ -20,6 +20,7 @@
   </header>
   <main id="app"></main>
 </div>
+<button id="continueBtn" class="continue-btn pop-in" hidden onclick="act('continue')"></button>
 <div id="qrMaker" hidden></div>
 <script src="/common.js"></script>
 <script src="/games/prompts.js"></script>
@@ -44,6 +45,11 @@
 <script src="/games/fourplay.js"></script>
 <script src="/games/bullspit.js"></script>
 <script src="/games/mutiny.js"></script>
+<script src="/games/size.js"></script>
+<script src="/games/drip.js"></script>
+<script src="/games/squiggle.js"></script>
+<script src="/games/customs.js"></script>
+<script src="/games/law.js"></script>
 <script>
 const app = document.getElementById('app');
 let S = null, key = null, lastMod = null, lastPhase = null, lastCount = null;
@@ -93,11 +99,15 @@ function qrImage(url) {
 function render() {
   const v = S.view;
   Clock.set(v);
+  Evil.sync(S, true);
   const inGame = S.screen === 'game';
   const G = inGame ? Games[S.game] : null;
   const meta = S.games.find(g => g.id === (inGame ? S.game : S.selected));
-  document.getElementById('gameTitle').textContent = inGame && meta ? `${meta.emoji} ${meta.name}` : '';
+  document.getElementById('gameTitle').textContent = inGame && meta ? `${S.evil ? '😈' : meta.emoji} ${Evil.title(S, meta.name)}${S.match > 1 ? ` · Match ${S.match}` : ''}` : '';
   document.getElementById('endBtn').hidden = !inGame;
+  const cont = document.getElementById('continueBtn');
+  cont.hidden = !(inGame && v && v.phase === 'over');
+  cont.textContent = S.continueMode === 'carry' ? '▶ Continue (keep scores)' : '🔁 Play again';
 
   // sounds for joins and phase changes
   if (lastCount != null && S.players.length > lastCount) Sfx.play('join');
@@ -112,7 +122,7 @@ function render() {
   let k, html, mod = null;
   if (!inGame) { k = 'lobby'; html = lobbyHTML(); }
   else if (!G || !v) { k = 'wait'; html = '<p class="muted">Loading…</p>'; }
-  else if (v.phase === 'intro') { k = 'intro'; html = introHTML(G, true) + '<div class="controls"><button class="ghost" onclick="act(\'skipIntro\')">Skip intro ⏭</button></div>'; }
+  else if (v.phase === 'intro') { k = 'intro'; html = introHTML(G, true) + Evil.twistHTML(S) + '<div class="controls"><button class="ghost" onclick="act(\'skipIntro\')">Skip intro ⏭</button></div>'; }
   else { mod = G.host; k = 'g|' + mod.key(v, S); html = mod.html(v, S); }
   k = `${S.screen}|${S.game}|${k}`;
 
@@ -165,7 +175,8 @@ function lobbyHTML() {
       </section>
       <footer class="lobby-bar">
         <span class="sel-emoji">${sel.emoji}</span>
-        <div class="sel-info"><b>${esc(sel.name)}</b> <span class="muted">· ${range(sel)} players</span><div class="muted small">${esc(sel.tagline)}</div></div>
+        <div class="sel-info"><b>${S.evilNext ? '😈 Evil ' : ''}${esc(sel.name)}</b> <span class="muted">· ${range(sel)} players</span><div class="muted small">${esc(sel.tagline)}</div></div>
+        <button class="evil-toggle ${S.evilNext ? 'on' : ''}" onclick="act('evil')" title="Every game gets a villainous twist">${S.evilNext ? '😈 EVIL MODE ON' : '😇 Evil mode: off'}</button>
         <div class="sel-start">
           <button class="start" onclick="act('start')" ${n && !tooMany ? '' : 'disabled'}>▶ ${test ? 'Test it' : 'Start'}</button>
           <div class="small ${test || tooMany ? 'gold' : 'muted'}">${!n ? 'Waiting for players' : tooMany ? `Max ${sel.maxPlayers} players` : test ? `Test mode: made for ${range(sel)} players` : `${n} ready`}</div>

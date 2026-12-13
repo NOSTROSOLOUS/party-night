@@ -14,7 +14,7 @@ module.exports = {
     const n = ctx.pids.length;
     const S = { intro: 15, rounds: n <= 5 ? 3 : n <= 9 ? 2 : 1, write: 50, guess: 22, reveal: 8, standings: 8, maxLen: 40,
       bands: [[3, 100], [8, 70], [15, 40], [25, 10]] };
-    const g = { round: 0, cards: new Map(), list: [], c: -1, guesses: new Map(), result: null, scores: new Map(ctx.pids.map(p => [p, 0])) };
+    const g = { round: 0, cards: new Map(), list: [], c: -1, guesses: new Map(), result: null, scores: ctx.carried() };
     const add = (pid, pts) => g.scores.set(pid, g.scores.get(pid) + pts);
     const ptsFor = diff => (S.bands.find(([d]) => diff <= d) || [0, 0])[1];
 
@@ -43,7 +43,7 @@ module.exports = {
     function reveal() {
       const author = g.list[g.c], card = g.cards.get(author);
       const rows = [...g.guesses.entries()].map(([p, value]) => {
-        const pts = ptsFor(Math.abs(value - card.target));
+        const pts = ptsFor(Math.abs(value - card.target)) || (ctx.evil ? -50 : 0); // Evil: way off = −50
         add(p, pts);
         return { pid: p, value, pts };
       });

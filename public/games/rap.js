@@ -56,7 +56,7 @@
               ${r.winner ? '<span class="crown">👑</span>' : ''}
               <div class="by">${avatarHTML(r.by, 'lg')}<div><b>${esc(r.by.name)}</b><div class="muted small">roasting ${esc(r.target)}</div></div></div>
               ${verseHTML(r.lines)}
-              <div class="stats"><span>${plural(r.votes, 'vote')}</span><span>🔥 ${r.fire}</span>${r.cheer ? '<span class="badge">🔥 bonus</span>' : ''}<b class="cash">+${money(r.pay)}</b></div>
+              <div class="stats"><span>${plural(r.votes, 'vote')}</span><span>🔥 ${r.fire}</span>${r.cheer ? '<span class="badge">🔥 bonus</span>' : ''}<b class="cash">${r.pay < 0 ? '−' + money(-r.pay) : '+' + money(r.pay)}</b></div>
             </div>`).join('')}</div>`;
         case 'standings':
           return `<h2 class="center">${v.round >= v.rounds ? 'Final round done!' : `After round ${v.round}`}</h2>${scoreList(v.scoreboard)}
@@ -173,7 +173,7 @@
           const m = v.mine;
           if (!m) return '<div class="big">Results on the big screen!</div>';
           return `<div class="big pop-in">${m.winner ? '👑 Best verse!' : `Your verse placed #${m.rank}`}</div>
-            <p class="center">${plural(m.votes, 'vote')} · +${money(m.pay)}${m.cheer ? ' (with the 🔥 bonus)' : ''}</p>`;
+            <p class="center">${plural(m.votes, 'vote')} · ${m.pay < 0 ? '−' + money(-m.pay) : '+' + money(m.pay)}${m.cheer ? ' (with the 🔥 bonus)' : ''}</p>`;
         }
         case 'standings':
         case 'over': {

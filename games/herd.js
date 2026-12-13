@@ -14,7 +14,7 @@ module.exports = {
   create(ctx) {
     const n = ctx.pids.length;
     const S = { intro: 15, rounds: 8, answer: 30, reveal: 10, standings: 7, maxLen: 40, perMatch: 100, herdBonus: 100, sheep: 100 };
-    const g = { round: 0, prompt: '', answers: new Map(), groups: [], gained: new Map(), sheep: null, scores: new Map(ctx.pids.map(p => [p, 0])) };
+    const g = { round: 0, prompt: '', answers: new Map(), groups: [], gained: new Map(), sheep: null, scores: ctx.carried() };
     const add = (pid, pts) => { g.scores.set(pid, g.scores.get(pid) + pts); g.gained.set(pid, (g.gained.get(pid) || 0) + pts); };
 
     function startRound() {
@@ -41,7 +41,11 @@ module.exports = {
       // a herd needs 2+ people and has to be the single biggest group
       if (top >= 2 && herds.length === 1) { herds[0].herd = true; herds[0].pids.forEach(p => add(p, S.herdBonus)); }
       const loners = g.groups.filter(gr => gr.pids.length === 1);
-      if (loners.length === 1 && g.groups.length > 1) { g.sheep = loners[0].pids[0]; add(g.sheep, -S.sheep); }
+      if (ctx.evil && g.groups.length > 1) {
+        // Evil: EVERY loner is a black sheep, and they pay double
+        loners.forEach(gr => add(gr.pids[0], -S.sheep * 2));
+        if (loners.length) g.sheep = loners[0].pids[0];
+      } else if (loners.length === 1 && g.groups.length > 1) { g.sheep = loners[0].pids[0]; add(g.sheep, -S.sheep); }
       ctx.phase(g, 'reveal', S.reveal, () => {
         if (g.round >= S.rounds) return ctx.gameOver(g, 40);
         if (g.round % 4 === 0) return ctx.phase(g, 'standings', S.standings, startRound);
@@ -51,7 +55,7 @@ module.exports = {
 
     const common = () => ({
       ...timing(g), round: g.round, rounds: S.rounds, prompt: g.prompt, maxLen: S.maxLen,
-      perMatch: S.perMatch, herdBonus: S.herdBonus, sheepPenalty: S.sheep,
+      perMatch: S.perMatch, herdBonus: S.herdBonus, sheepPenalty: ctx.evil ? S.sheep * 2 : S.sheep,
       groups: g.phase === 'reveal' ? g.groups.slice().sort((a, b) => a.pids.length - b.pids.length)
         .map(gr => ({ label: gr.label, size: gr.pids.length, herd: !!gr.herd, people: gr.pids.map(ctx.who) })) : [],
       sheep: g.phase === 'reveal' && g.sheep ? ctx.who(g.sheep) : null,
@@ -68,7 +72,7 @@ module.exports = {
           myAnswer: g.answers.get(pid) || null,
           matched: g.phase === 'reveal' && mine ? mine.pids.length - 1 : null,
           inHerd: g.phase === 'reveal' && mine ? !!mine.herd : false,
-          isSheep: g.phase === 'reveal' && g.sheep === pid,
+          isSheep: g.phase === 'reveal' && (g.sheep === pid || (ctx.evil && g.groups.length > 1 && g.groups.some(gr => gr.pids.length === 1 && gr.pids[0] === pid))),
           gained: g.phase === 'reveal' ? g.gained.get(pid) || 0 : null,
           score: g.scores.get(pid),
           rank: ranked(ctx, g.scores).findIndex(x => x.name === ctx.name(pid)) + 1,

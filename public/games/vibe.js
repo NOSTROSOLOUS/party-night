@@ -35,8 +35,8 @@
         case 'reveal':
           return `${head}<div class="vibe-clue">“${esc(c.clue)}”</div>
             ${scaleHTML({ left: c.left, right: c.right, target: c.target, bands: v.bands, marks: c.rows, cls: 'tv reveal' })}
-            <div class="center">${c.rows.length ? c.rows.map(r => chip({ ...r, name: `${r.name} ${r.pts ? '+' + r.pts : '💨'}` }, r.pts >= 100 ? 'done' : '')).join('') : '<span class="muted">Nobody guessed</span>'}</div>
-            <div class="center">${chip(c.author)} gets the average: <b class="gold">+${c.authorPts}</b></div>`;
+            <div class="center">${c.rows.length ? c.rows.map(r => chip({ ...r, name: `${r.name} ${r.pts > 0 ? pts(r.pts) : r.pts < 0 ? `💨 ${pts(r.pts)}` : '💨'}` }, r.pts >= 100 ? 'done' : '')).join('') : '<span class="muted">Nobody guessed</span>'}</div>
+            <div class="center">${chip(c.author)} gets the average: <b class="gold">${pts(c.authorPts)}</b></div>`;
         case 'standings':
           return `<h2 class="center">${v.round >= v.rounds ? 'Final round done!' : `After round ${v.round}`}</h2>${scoreList(v.scoreboard)}
             <div class="center muted">${v.round >= v.rounds ? 'Results' : `Round ${v.round + 1}`} in <span class="timer"></span></div>`;
@@ -94,7 +94,7 @@
             <div class="vibe-ends"><span>⬅ ${esc(c.left)}</span><span>${esc(c.right)} ➡</span></div>
             <button id="lock" class="wide">Lock it in 🔒</button>`;
         case 'reveal':
-          return `<div class="big pop-in">${v.mine ? `Your clue earned +${c.authorPts}` : v.myPts == null ? 'You didn\'t guess 😴' : v.myPts ? `+${v.myPts}!` : 'Way off 💨'}</div>
+          return `<div class="big pop-in">${v.mine ? `Your clue earned ${pts(c.authorPts)}` : v.myPts == null ? 'You didn\'t guess 😴' : v.myPts > 0 ? `+${v.myPts}!` : v.myPts < 0 ? `Way off 💨 ${pts(v.myPts)}` : 'Way off 💨'}</div>
             ${scaleHTML({ left: c.left, right: c.right, target: c.target, bands: v.bands, needle: v.myGuess })}`;
         case 'standings':
         case 'over':

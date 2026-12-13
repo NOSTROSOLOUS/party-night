@@ -14,13 +14,14 @@ const MAX_PLAYERS = 16;
 const COLORS = ['#ff5d8f', '#ffb000', '#3ddc97', '#4cc9f0', '#b388ff', '#ff7b3a', '#f9f871', '#00c2a8',
   '#ff8fab', '#90be6d', '#a0c4ff', '#e76f51', '#c77dff', '#80ffdb', '#ffd6a5', '#f15bb5'];
 const GAMES = ['prompts', 'wordsmith', 'letterrush', 'scribble', 'shirts', 'memes', 'rap', 'imposter', 'auction', 'emoji', 'acro', 'doodle', 'bluff', 'vibe', 'herd',
-  'court', 'pants', 'fuse', 'numbskull', 'fourplay', 'bullspit', 'mutiny'].map(n => require('./games/' + n));
+  'court', 'pants', 'fuse', 'numbskull', 'fourplay', 'bullspit', 'mutiny', 'size', 'drip', 'squiggle', 'customs', 'law'].map(n => require('./games/' + n));
+const EVIL_TWISTS = require('./games/evil-twists');
 // lobby sections (a game can also set its own `group`)
 const GROUPS = {
-  draw: ['doodle', 'scribble', 'imposter', 'shirts', 'auction', 'memes'],
-  words: ['prompts', 'letterrush', 'acro', 'emoji', 'bluff', 'rap', 'fuse', 'wordsmith'],
-  social: ['court', 'pants', 'mutiny', 'herd', 'vibe', 'numbskull'],
-  small: ['fourplay', 'bullspit'],
+  draw: ['doodle', 'scribble', 'imposter', 'shirts', 'drip', 'squiggle', 'auction', 'memes'],
+  words: ['prompts', 'letterrush', 'size', 'acro', 'emoji', 'bluff', 'rap', 'fuse', 'wordsmith'],
+  social: ['customs', 'mutiny', 'court', 'pants', 'herd', 'vibe', 'numbskull'],
+  small: ['law', 'fourplay', 'bullspit'],
 };
 const groupOf = g => g.group || Object.keys(GROUPS).find(k => GROUPS[k].includes(g.id)) || 'social';
 const PUBLIC = path.join(__dirname, 'public');
@@ -34,6 +35,35 @@ const avatarImgs = new Map(); // id -> { type, buf }  profile pictures (kept whi
 const profile = p => ({ name: p.name, color: p.color, avatar: p.avatar || null });
 let selected = GAMES[0].id;
 let current = null;        // { def, inst, pids:Set, timers:Set }
+let evil = false;          // 😈 Evil mode (lobby toggle): every game gets its own villainous twist, plus the Devil's Deals below
+
+// ---------- 😈 Evil mode: the Devil meddles with the scores ----------
+// When a game in Evil mode shows a results-type screen, sometimes the Devil strikes at the scoreboard.
+const DEVIL_PHASES = ['results', 'result', 'reveal', 'standings', 'verdict', 'roundEnd'];
+const DEVIL_DEALS = [
+  { emoji: '🔥', name: 'Hellfire', w: 3, ok: s => s.length >= 2, run(s) { const top = s[0]; const cut = Math.max(1, Math.round(top.v * 0.25)); top.set(top.v - cut); return `${top.name} is leading, so 25% of their points burn: −${cut}`; } },
+  { emoji: '🩸', name: 'Blood Tax', w: 3, ok: s => s.length >= 3, run(s) {
+    const last = s[s.length - 1]; let pot = 0;
+    s.slice(0, -1).forEach(x => { const t = Math.max(0, Math.floor(x.v * 0.1)); x.set(x.v - t); pot += t; });
+    last.set(last.v + pot); return `Everyone pays 10% to ${last.name}, the poorest soul: +${pot}`; } },
+  { emoji: '🔄', name: 'Soul Swap', w: 1, ok: s => s.length >= 3 && s[0].v - s[s.length - 1].v > 0, run(s) {
+    const a = s[0], b = s[s.length - 1], av = a.v; a.set(b.v); b.set(av); return `${a.name} and ${b.name} swap scores. First is last!`; } },
+  { emoji: '💀', name: 'The Reaper', w: 3, ok: s => s.length >= 1, run(s) {
+    const x = s[Math.floor(Math.random() * s.length)], cut = Math.max(1, Math.round(s[0].v * 0.15)); x.set(x.v - cut); return `The Reaper picks ${x.name} at random: −${cut}`; } },
+  { emoji: '😈', name: 'Devil\'s Favorite', w: 3, ok: s => s.length >= 2, run(s) {
+    const pool = s.slice(1), x = pool[Math.floor(Math.random() * pool.length)], gift = Math.max(1, Math.round(s[0].v * 0.2)); x.set(x.v + gift); return `The Devil likes ${x.name}. A gift of +${gift}… for now`; } },
+];
+function devilDeal(session) {
+  const scores = session.kept.scores;
+  if (!(scores instanceof Map) || !scores.size) return null;
+  const s = [...scores.keys()].map(p => ({ name: (players.get(p) || {}).name || '?', get v() { return scores.get(p); }, set: v => scores.set(p, v) }))
+    .sort((a, b) => b.v - a.v);
+  if (s[0].v <= 0) return null;
+  const deals = DEVIL_DEALS.filter(d => d.ok(s));
+  let r = Math.random() * deals.reduce((t, d) => t + d.w, 0);
+  const d = deals.find(x => (r -= x.w) < 0) || deals[0];
+  return d ? { emoji: d.emoji, title: d.name, text: d.run(s) } : null;
+}
 
 // ---------- game sessions ----------
 
@@ -44,11 +74,37 @@ function startGame() {
   // fewer players than the game is made for = test mode (lets the host try any game alone)
   if (!pids.length) return { error: 'At least one player has to join first' };
   if (pids.length > def.maxPlayers) return { error: `${def.name} allows at most ${def.maxPlayers} players` };
-  const session = { def, pids: new Set(pids), timers: new Set() };
+  launch(def, pids, null, 1);
+  return { ok: true };
+}
+
+function launch(def, pids, prev, match) {
+  const session = { def, pids: new Set(pids), timers: new Set(), kept: {}, prev, match, evil, devil: null, devilAt: 0, devilNo: 0 };
   current = session;
   session.inst = def.create(makeCtx(session, pids));
   session.inst.start();
   broadcast();
+}
+
+// The "Continue" button on the final screen. Games that keep score (ctx.carried) carry their totals
+// (and anything else they ctx.keep, like Shirt Happens' drawing pile) into another match; the rest restart.
+// Anyone who joined in the meantime is dealt in.
+function continueGame() {
+  if (!current) return { error: 'No game is running' };
+  const v = timed(() => current.inst.hostView());
+  if (!v || v.phase !== 'over') return { error: 'Continue works on the final screen' };
+  const old = current;
+  for (const t of old.timers) clearTimeout(t);
+  let carry = null;
+  if (Object.keys(old.kept).length) {
+    carry = {};
+    for (const [k, val] of Object.entries(old.kept)) carry[k] = typeof val === 'function' ? val() : val; // functions = read at the end
+  }
+  if (!carry || !carry.keepImages) images.clear();
+  const pids = [...old.pids].filter(p => players.has(p));
+  for (const p of players.keys()) if (!pids.includes(p)) pids.push(p);
+  if (!pids.length) { current = null; broadcast(); return { error: 'Nobody is left to play' }; }
+  launch(old.def, pids.slice(0, old.def.maxPlayers), carry, carry ? old.match + 1 : 1);
   return { ok: true };
 }
 
@@ -64,6 +120,21 @@ function makeCtx(session, pids) {
   const live = () => current === session;
   const ctx = {
     pids,
+    match: session.match,          // 2, 3... after the host presses Continue
+    evil: !!session.evil,          // 😈 Evil mode: games apply their villainous twist (module.evil describes it)
+    // Pops a big evil announcement on every screen (e.g. "⚡ THE LAW HAS CHANGED").
+    announce(emoji, title, text) { session.devil = { id: ++session.devilNo, emoji, title, text }; ctx.broadcast(); },
+    prev: session.prev || null,    // what the previous match kept (null on a fresh start)
+    // A per-player tally (scores, cash...) that carries over when the host presses Continue.
+    carried(key = 'scores', init = 0) {
+      const old = session.prev && session.prev[key];
+      const m = new Map(pids.map(p => [p, old instanceof Map && old.has(p) ? old.get(p) : init]));
+      session.kept[key] = m;
+      return m;
+    },
+    // Anything else to hand to the next match (e.g. an image pile; pass a function to read it at the end).
+    // Drawings (/img/...) are kept when keepImages is set.
+    keep(key, value) { session.kept[key] = value; },
     name: pid => (players.get(pid) || {}).name || '(left)',
     color: pid => (players.get(pid) || {}).color || '#888',
     avatar: pid => (players.get(pid) || {}).avatar || null,
@@ -87,6 +158,14 @@ function makeCtx(session, pids) {
     cancel(t) { clearTimeout(t); session.timers.delete(t); },
     // Moves state object g into a phase. Shows a countdown of `seconds`; runs onEnd after seconds + grace.
     phase(g, name, seconds, onEnd, grace = 0) {
+      // a continued match already knows the rules: show the intro only briefly
+      if (name === 'intro' && session.match > 1 && seconds) seconds = Math.min(seconds, 6);
+      // 😈 Evil mode: long (input) timers run 15% short, and results screens may summon a Devil's Deal
+      if (session.evil && seconds >= 20 && name !== 'intro' && name !== 'over' && !session.def.evilKeepsTime) seconds = Math.round(seconds * 0.85);
+      if (session.evil && DEVIL_PHASES.includes(name) && Date.now() - session.devilAt > 30000 * TIME_SCALE && Math.random() < 0.35) {
+        const deal = devilDeal(session);
+        if (deal) { session.devilAt = Date.now(); session.devil = { id: ++session.devilNo, ...deal }; }
+      }
       if (g._timer) ctx.cancel(g._timer);
       g._timer = null;
       g.phase = name;
@@ -98,7 +177,8 @@ function makeCtx(session, pids) {
       ctx.broadcast();
     },
     // Final screen: shows results, then returns everyone to the lobby automatically.
-    gameOver(g, seconds = 35) { ctx.phase(g, 'over', seconds, endGame); },
+    // (at least 45s so there's time to press Continue)
+    gameOver(g, seconds = 35) { ctx.phase(g, 'over', Math.max(seconds, 45), endGame); },
     saveImage(dataUrl) {
       const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
       if (!m) return null;
@@ -179,8 +259,13 @@ function hostAction({ action, game, pid }) {
       selected = game;
       broadcast();
       return { ok: true };
+    case 'evil':
+      evil = !evil; // applies from the next game that starts
+      broadcast();
+      return { ok: true, evil };
     case 'start': return startGame();
     case 'end': endGame(); return { ok: true };
+    case 'continue': return continueGame();
     case 'skipIntro':
       if (current && current.skipIntro) { const skip = current.skipIntro; current.skipIntro = null; skip(); }
       return { ok: true };
@@ -213,10 +298,20 @@ function gameList() {
   return GAMES.map(g => ({ id: g.id, name: g.name, emoji: g.emoji, tagline: g.tagline, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, group: groupOf(g) }));
 }
 
+// evil: is the theme on; evilTwist: this game's twist (shown on the rules screen); devil: the latest announcement
+function evilView() {
+  const on = current ? current.evil : evil;
+  return { evil: on, evilTwist: current && current.evil ? EVIL_TWISTS[current.def.id] || null : null, devil: current && current.evil ? current.devil : null };
+}
+
 function hostView() {
   return {
     screen: current ? 'game' : 'lobby',
     game: current ? current.def.id : null,
+    match: current ? current.match : 0,
+    continueMode: current && Object.keys(current.kept).length ? 'carry' : 'restart',
+    ...evilView(),
+    evilNext: evil,
     selected,
     games: gameList(),
     joinUrl: joinUrl(),
@@ -240,6 +335,7 @@ function playerView(pid) {
     gameName: current ? current.def.name : sel.name,
     gameEmoji: current ? current.def.emoji : sel.emoji,
     me: { pid, ...profile(me) },
+    ...evilView(),
     inGame: !!(current && current.pids.has(pid)),
     lobby: [...players.values()].map(profile),
     view: current && current.pids.has(pid) ? timed(() => current.inst.playerView(pid)) : null,

@@ -1,4 +1,5 @@
-// Doodle Dash: classic draw-and-guess. One player picks a word and draws it on their phone; every stroke shows up
+// Doodle Dash: classic draw-and-guess. One player types what they're about to draw (🎲 suggests something if
+// they're stuck; a random word if the timer runs out) and draws it on their phone; every stroke shows up
 // live on the TV (and the other phones) while everyone else races to type the answer. Letters get revealed as hints
 // along the way. Faster guesses score more, and the artist scores for everyone who gets it.
 const WORDS = require('../doodlewords');
@@ -13,12 +14,12 @@ module.exports = {
   minPlayers: 3, maxPlayers: 16,
   create(ctx) {
     const n = ctx.pids.length;
-    const S = { intro: 15, rounds: n <= 5 ? 2 : 1, pick: 12, draw: n <= 8 ? 80 : 70, reveal: 7, standings: 8,
+    const S = { intro: 15, rounds: n <= 5 ? 2 : 1, pick: 25, draw: n <= 8 ? 80 : 70, reveal: 7, standings: 8,
       hints: [0.4, 0.65, 0.85], base: 100, speed: 200, first: 50, perSolver: 60, allBonus: 50,
       feed: 8, minGap: 500, maxPoints: 40000 };
     const g = { round: 0, order: [], t: -1, drawer: null, choices: [], word: null, turnId: 0, ink: [], points: 0,
       revealed: new Set(), hintOrder: [], hintTimers: [], solved: new Map(), feed: [], closeCount: 0,
-      lastGuess: new Map(), drawerPts: 0, scores: new Map(ctx.pids.map(p => [p, 0])) };
+      lastGuess: new Map(), drawerPts: 0, scores: ctx.carried() };
     const add = (pid, pts) => g.scores.set(pid, g.scores.get(pid) + pts);
     let soon = null; // throttle broadcasts while people spam wrong guesses
     const soonBroadcast = () => { if (!soon) soon = ctx.after(0.25, () => { soon = null; ctx.broadcast(); }); };
@@ -37,12 +38,15 @@ module.exports = {
         return ctx.phase(g, 'standings', S.standings, startRound);
       }
       g.drawer = g.order[g.t];
-      const seen = new Set();
-      g.choices = [];
-      while (g.choices.length < 3) { const w = nextWord(); if (!seen.has(w)) { seen.add(w); g.choices.push(w); } }
       g.word = null;
-      ctx.phase(g, 'pick', S.pick, () => choose(g.choices[Math.floor(Math.random() * 3)]));
+      g.custom = false;
+      ctx.phase(g, 'pick', S.pick, () => choose(nextWord())); // nothing typed in time: a random word
     }
+    // what the artist typed: letters, numbers, spaces, ' and - only, with at least 2 letters/numbers
+    const typed = raw => {
+      const w = clean(String(raw || '').replace(/[^\p{L}\p{N}' -]/gu, ''), 30).replace(/^[-' ]+|[-' ]+$/g, '');
+      return [...w].filter(alnum).length >= 2 ? w : null;
+    };
     function choose(word) {
       g.word = word;
       g.turnId++;
@@ -52,7 +56,7 @@ module.exports = {
       g.solved = new Map(); g.feed = []; g.closeCount = 0; g.lastGuess = new Map();
       ctx.stream({ turn: g.turnId, from: 0, ops: [], reset: true });
       ctx.phase(g, 'draw', S.draw, endTurn);
-      g.hintTimers = S.hints.map(f => ctx.after(S.draw * f, hint));
+      g.hintTimers = ctx.evil ? [] : S.hints.map(f => ctx.after(S.draw * f, hint)); // Evil: no letter hints
     }
     // each hint shows a few more letters, but never more than half the word
     function hint() {
@@ -65,6 +69,7 @@ module.exports = {
     function endTurn() {
       g.hintTimers.forEach(t => ctx.cancel(t)); g.hintTimers = [];
       g.drawerPts = g.solved.size * S.perSolver + (g.solved.size && g.solved.size >= n - 1 ? S.allBonus : 0);
+      if (ctx.evil && !g.solved.size && n > 1) g.drawerPts = -200; // Evil: nobody got it? The artist pays.
       add(g.drawer, g.drawerPts);
       ctx.phase(g, 'reveal', S.reveal, nextTurn);
     }
@@ -127,7 +132,6 @@ module.exports = {
         return {
           ...common(),
           isDrawer: drawing,
-          choices: g.phase === 'pick' && drawing ? g.choices : null,
           myWord: drawing && g.phase === 'draw' ? g.word : null,
           solved: g.solved.has(pid) ? g.solved.get(pid) : null,
           score: g.scores.get(pid),
@@ -136,10 +140,12 @@ module.exports = {
       },
       streamSync: () => (['draw', 'reveal'].includes(g.phase) ? { turn: g.turnId, from: 0, ops: g.ink, reset: true } : null),
       action(pid, type, data) {
+        if (type === 'idea') return pid === g.drawer && g.phase === 'pick' ? { ok: true, text: nextWord() } : { error: 'Not your turn' };
         if (type === 'choose') {
           if (g.phase !== 'pick' || pid !== g.drawer) return { error: 'Not your turn to pick' };
-          const w = g.choices[Number(data.i)];
-          if (!w) return { error: 'Pick one of the words' };
+          const w = typed(data.text);
+          if (!w) return { error: 'Type what you\'re going to draw (at least 2 letters)' };
+          g.custom = true;
           return choose(w);
         }
         if (type === 'ink') {

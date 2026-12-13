@@ -45,7 +45,8 @@
                 <div id="bidBy" class="bid-by">${l.bid ? chip(l.bid.by) : '<span class="muted">No bids yet</span>'}</div>
                 <div id="going" class="going">${v.phase === 'sold' ? '' : 'Bid on your phone!'}</div>
                 ${v.phase === 'sold' ? `<div class="sold-stamp">${l.soldTo ? 'SOLD!' : 'NO SALE'}</div>
-                  <div class="center">${l.soldTo ? `to ${chip(l.soldTo)} for <b>${money(l.bid.amount)}</b>` : 'Back to the maker\'s garage 🏚️'}</div>` : ''}
+                  <div class="center">${l.soldTo ? `to ${chip(l.soldTo)} for <b>${money(l.bid.amount)}</b>` : 'Back to the maker\'s garage 🏚️'}</div>
+                  ${l.stung ? `<div class="center">😈 Runner-up ${chip(l.stung)} pays <b>${money(l.stung.paid)}</b> anyway. Nothing for you!</div>` : ''}` : ''}
               </div>
             </div>${wallets(v)}`;
         }

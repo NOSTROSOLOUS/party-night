@@ -94,7 +94,7 @@ module.exports = {
     const n = ctx.pids.length;
     const S = { intro: 15, rounds: 8, pick: 25, reveal: 10 };
     const order = chooseRules(S.rounds);
-    const g = { round: 0, rule: null, picks: new Map(), result: null, scores: new Map(ctx.pids.map(p => [p, 0])), gained: new Map() };
+    const g = { round: 0, rule: null, picks: new Map(), result: null, scores: ctx.carried(), gained: new Map() };
 
     function startRound() {
       g.round++;
@@ -117,6 +117,12 @@ module.exports = {
 
     const common = () => {
       const r = g.rule && RULES[g.rule];
+      // Evil: you pick blind. The round's rule stays secret until the reveal.
+      if (ctx.evil && r && g.phase === 'pick') {
+        return { ...timing(g), round: g.round, rounds: S.rounds, rule: 'secret', ruleTitle: '❓ Secret rule',
+          ruleDesc: 'The Devil won\'t say what wins this round until it\'s too late. 😈',
+          min: r.min, max: r.max, result: null, taunt: TAUNT[g.round % TAUNT.length], scoreboard: [] };
+      }
       return {
         ...timing(g), round: g.round, rounds: S.rounds, rule: g.rule,
         ruleTitle: r ? r.title : '', ruleDesc: r ? r.desc + (g.rule === 'pigpile' ? ` The limit is <b>${pigLimit(n)}</b>.` : '') : '',

@@ -24,7 +24,7 @@
           const r = v.verdict;
           return `<div class="center muted">Case ${v.trialNo} of ${v.trials}</div>${caseHTML(v.defendant)}
             <div class="ct-gavel">🔨</div>
-            <div class="winner pop-in">${r.acquitted ? `🕊️ NOT GUILTY! ${esc(v.defendant.name)} walks free (+200)` : `⛓️ GUILTY! Sentenced to: ${esc(r.sentence)}`}</div>
+            <div class="winner pop-in">${r.acquitted ? `🕊️ NOT GUILTY! ${esc(v.defendant.name)} walks free (+200)` : `⛓️ GUILTY! Sentenced to: ${esc(r.sentence)}${S.evil ? ' (and −150)' : ''}`}</div>
             <div class="center">${r.votes.map(x => chip(x, x.guilty ? 'bad' : 'done')).join('')}</div>
             <p class="center muted small">${r.guilty} guilty · ${r.innocent} not guilty · jurors in the majority +50</p>`;
         }
@@ -63,7 +63,7 @@
             <div class="mt-vote"><button id="guilty" class="danger">⛓️ GUILTY</button><button id="free">🕊️ NOT GUILTY</button></div>
             <p class="center muted small"><span class="timer"></span></p>`;
         case 'verdict':
-          return `<div class="big pop-in">${v.onTrial ? (v.verdict.acquitted ? '🕊️ You walk free! +200' : '⛓️ Guilty. Ouch.') : v.gained ? `+${v.gained} ✓ with the majority` : 'The jury disagreed with you'}</div>
+          return `<div class="big pop-in">${v.onTrial ? (v.verdict.acquitted ? '🕊️ You walk free! +200' : (S.evil ? '⛓️ Guilty. −150. The judge smiles.' : '⛓️ Guilty. Ouch.')) : v.gained ? `+${v.gained} ✓ with the majority` : 'The jury disagreed with you'}</div>
             <p class="center muted">#${v.rank} with ${v.score}</p>`;
         case 'over':
           return phoneRankHTML(v);

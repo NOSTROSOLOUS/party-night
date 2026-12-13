@@ -24,7 +24,7 @@ Games.prompts = {
           return `<div class="prompt">${esc(v.prompt)}</div>
             <div class="grid">${v.results.map((r, i) => `<div class="card answer pop-in" style="animation-delay:${0.3 + i * 0.4}s">
               <span class="votes">${plural(r.votes, 'vote')}</span>${esc(r.text)}
-              <div class="who"><span class="muted">+${r.points}</span>${r.sweep ? ' <span class="sweep">SWEEP! +250</span>' : ''}</div>
+              <div class="who"><span class="muted">${pts(r.points)}</span>${r.sweep ? ' <span class="sweep">SWEEP! +250</span>' : ''}</div>
             </div>`).join('') || '<p class="muted">Nobody answered! 🦗</p>'}</div>
             ${scoreList(v.scoreboard)}
             <div class="center muted">${v.round >= v.rounds ? 'Final scores' : 'Next round'} in <span class="timer"></span></div>`;
@@ -64,7 +64,7 @@ Games.prompts = {
             <div class="options">${v.options.map(o => `<button data-id="${o.id}">${esc(o.text)}</button>`).join('')}</div>`;
         case 'results':
           if (!v.mine) return '<div class="big">No answer this round 😴</div>';
-          return `<div class="big pop-in">${v.mine.votes ? `+${v.mine.points} points!` : 'No votes 😬'}</div>
+          return `<div class="big pop-in">${v.mine.votes ? `${pts(v.mine.points)} points!` : v.mine.points < 0 ? `No votes 💀 ${pts(v.mine.points)}` : 'No votes 😬'}</div>
             <p class="center card">“${esc(v.mine.text)}”</p><p class="center muted">${plural(v.mine.votes, 'vote')}${v.mine.sweep ? ' · SWEEP BONUS! 🔥' : ''}</p>`;
         case 'over':
           return `<div class="big pop-in">${v.rank === 1 ? '🏆 You won!' : `You placed #${v.rank}`}</div><p class="center muted">${v.score} points</p>`;

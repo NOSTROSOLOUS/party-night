@@ -45,7 +45,8 @@ module.exports = {
   isWord, pools, LEVELS,
   create(ctx) {
     const n = ctx.pids.length;
-    const S = { intro: 15, turn: 5, boom: 2.5, lives: 3, perLevel: Math.max(4, n * 2), maxLen: 30, maxTurns: 400 };
+    // Evil: a 3.5-second fuse and only 2 lives
+    const S = { intro: 15, turn: ctx.evil ? 3.5 : 5, boom: 2.5, lives: ctx.evil ? 2 : 3, perLevel: Math.max(4, n * 2), maxLen: 30, maxTurns: 400 };
     const P = pools();
     const g = { order: shuffle([...ctx.pids]), t: 0, chunk: '', usedChunks: new Set(), used: new Set(), turns: 0, words: 0, level: 0,
       lives: new Map(ctx.pids.map(p => [p, S.lives])), wordsBy: new Map(ctx.pids.map(p => [p, 0])), out: [], last: null,

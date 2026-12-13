@@ -15,7 +15,7 @@ module.exports = {
     const S = { intro: 15, rounds: n <= 6 ? 5 : 4, write: 60, vote: n <= 8 ? 35 : 45, revealBase: 4, perFake: 3, truthHold: 6,
       results: 8, truth: 200, fool: 100, maxLen: 90 };
     const g = { round: 0, word: null, fakes: new Map(), options: [], votes: new Map(), order: [], gained: new Map(),
-      scores: new Map(ctx.pids.map(p => [p, 0])) };
+      scores: ctx.carried() };
     const add = (pid, pts) => { g.scores.set(pid, g.scores.get(pid) + pts); g.gained.set(pid, (g.gained.get(pid) || 0) + pts); };
 
     function startRound() {
@@ -41,7 +41,11 @@ module.exports = {
       for (const o of g.options) {
         o.fooled = fooled(o);
         if (o.real) o.fooled.forEach(p => add(p, S.truth));
-        else o.authors.forEach(a => add(a, S.fool * o.fooled.length));
+        else {
+          o.authors.forEach(a => add(a, S.fool * o.fooled.length));
+          // Evil: falling for a fake costs you half the bounty, paid straight to the liar
+          if (ctx.evil) o.fooled.forEach(p => { add(p, -Math.round(S.fool / 2)); o.authors.forEach(a => add(a, Math.round(S.fool / 2 / o.authors.length))); });
+        }
       }
       // fakes nobody fell for first (all at once), then the ones that fooled people (fewest first), the truth last
       const fakes = g.options.filter(o => !o.real);

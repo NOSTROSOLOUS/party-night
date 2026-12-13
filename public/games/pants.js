@@ -62,7 +62,7 @@
           return `<div class="center">Which of <b>${esc(v.author.name)}</b>'s is the lie? <span class="timer"></span></div>
             <div class="pf-pick">${v.items.map((t, i) => `<button class="ghost" data-i="${i}"><b>${i + 1}</b> ${esc(t)}</button>`).join('')}</div>`;
         case 'reveal':
-          return `<div class="big pop-in">${v.isAuthor ? (v.gained ? `🤥 You fooled them! +${v.gained}` : '😬 Everyone saw through you') : v.myGuess === v.result.lie ? '🎯 Spotted it! +100' : '🤡 Fooled!'}</div>
+          return `<div class="big pop-in">${v.isAuthor ? (v.gained > 0 ? `🤥 You fooled them! ${pts(v.gained)}` : `😬 Everyone saw through you${v.gained ? ` ${pts(v.gained)}` : ''}`) : v.myGuess === v.result.lie ? `🎯 Spotted it! ${S.evil ? '+150' : '+100'}` : `🤡 Fooled!${S.evil ? ' −50' : ''}`}</div>
             <p class="center muted">#${v.rank} with ${v.score}</p>`;
         case 'over':
           return phoneRankHTML(v);

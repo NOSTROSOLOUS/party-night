@@ -29,8 +29,62 @@ const LISTINGS = ['A cursed household appliance', 'The worst possible wedding gi
   'A body pillow of someone you shouldn\'t have a body pillow of', 'Something that fell off a UFO', 'A cursed doll with a LinkedIn profile',
   'An emotional support animal that makes everything worse', 'Something legally distinct from a bomb', 'An urn for a guy who isn\'t dead yet',
   'Underwear for a ghost', 'A dildo, but for a medieval knight', 'A hangover cure from a back-alley witch', 'Ancient Egyptian gas station snacks',
-  'A wedding dress for your second divorce', 'Something sold exclusively in the dark web\'s gift shop', 'A diaper for an adult with ambition'];
-const nextListing = picker(LISTINGS);
+  'A wedding dress for your second divorce', 'Something sold exclusively in the dark web\'s gift shop', 'A diaper for an adult with ambition',
+  // ---- not just products: places, services, food, pets, tech, experiences ----
+  'A vacation home with one terrible secret', 'A studio apartment listed as "cozy"', 'A food truck that only serves regret',
+  'A theme restaurant that got shut down', 'A new flavor of potato chip that went too far', 'A cocktail invented during a breakup',
+  'A vending machine you find in hell', 'An app that should be illegal', 'A smartwatch feature nobody wanted',
+  'A subscription box for chaos', 'A dating app for a very specific audience', 'A startup that will definitely fail',
+  'A crypto coin with a stupid mascot', 'A robot butler with an attitude', 'An AI assistant that has given up',
+  'A video game console from a parallel universe', 'A self-driving car with trust issues', 'A drone that delivers bad news',
+  'A pet rock with a personality disorder', 'A hybrid animal a mad scientist is selling', 'A dog breed nobody should own',
+  'A fish tank centerpiece for a supervillain', 'A spa treatment that is basically torture', 'A luxury cruise excursion gone wrong',
+  'A team-building exercise HR banned', 'A summer camp for adults who need help', 'A cooking class for people who burn water',
+  'A haunted hotel\'s room service menu item', 'A children\'s book that got pulled from shelves', 'A self-help book for raccoons',
+  'A religion\'s starter pack', 'A national holiday nobody celebrates', 'A sport that should never be televised',
+  'Olympic equipment for a new, worse sport', 'A wrestling championship belt for something embarrassing', 'A trophy from a small-town contest',
+  'A school supply that would get you suspended', 'A science fair project that ended in evacuation', 'A museum exhibit that got a lot of complaints',
+  'A celebrity\'s weirdest personal item', 'Something a rock star left in a hotel room', 'A prop from a horror movie that was "too real"',
+  'Lost luggage from a very strange trip', 'Something washed up on the beach this morning', 'A fossil that scientists refuse to talk about',
+  'A treasure chest with disappointing treasure', 'A wizard\'s worst potion', 'A knight\'s armor upgrade for cowards',
+  'A spaceship interior designed by IKEA', 'An alien\'s souvenir from Earth', 'Space food that went horribly wrong',
+  'A time machine with one tiny flaw', 'A post-apocalyptic luxury item', 'A zombie survival kit for idiots',
+  'A Christmas gift for your worst coworker', 'A Valentine\'s Day gift that ends the relationship', 'An Easter basket from a cult',
+  'A baby shower gift that ruins the party', 'A retirement gift that says "finally leave"', 'A housewarming gift that burns the house down',
+  'A hair product with consequences', 'A tattoo you\'d regret by morning', 'A makeup product for looking more tired',
+  'Shoes designed for a very specific crime', 'A hat that makes you instantly unemployable', 'A suit for your court appearance (you will lose)',
+  'A mascot costume with a dark history', 'A garden gnome that watches you', 'Lawn decor that gets the HOA involved',
+  'A candle scent called "Mistakes"', 'A plant that needs a disturbing amount of care', 'A rug that has seen things',
+  'A family heirloom from your weird uncle', 'Something found in the walls of an old house', 'A time capsule from your worst year',
+  'The world\'s most uncomfortable chair', 'A toilet with too many features', 'A bathtub accessory for maximum drama',
+  'A sleep aid that gives you nightmares on purpose', 'A pillow that tells you the truth', 'An alarm clock that hates you',
+  'An exercise machine for your face', 'A protein shake made of something unspeakable', 'A "detox" product that is just dirt',
+  'Fan merch for the worst band ever', 'A concert ticket for an event that should be cancelled', 'An instrument that only plays wrong notes',
+  'A wine for drinking alone at 2 p.m.', 'A beer brewed by someone in a crisis', 'An energy drink with a body count',
+  'Something you\'d buy from a guy in a trench coat', 'A black market organ (it\'s weird)', 'Contraband from a prison talent show',
+  'A senator\'s secret hobby kit', 'A tool for faking your own death', 'A disguise kit that fools nobody',
+  'A participation trophy for adults', 'A plaque for the world\'s worst boss', 'A gift card to a store that should not exist'];
+
+// Mix-and-match listings on top of the hand-written ones, so prompts rarely repeat even across many games.
+const THINGS = ['fanny pack', 'toaster', 'bean bag chair', 'hot tub', 'wheelchair ramp', 'bidet', 'lava lamp', 'scooter', 'umbrella',
+  'cereal', 'mattress', 'robot vacuum', 'body spray', 'hoverboard', 'lunchbox', 'onesie', 'snow globe', 'slow cooker', 'wig', 'treadmill',
+  'cologne', 'trampoline', 'action figure', 'fidget spinner', 'nightlight', 'doorbell camera', 'yoga mat', 'piñata', 'tiara', 'kazoo',
+  'coffin', 'karaoke machine', 'massage chair', 'baby monitor', 'phone case', 'tote bag', 'water bed', 'garden hose', 'muzzle', 'cape'];
+const FOR = ['retired assassins', 'goths on a budget', 'divorced dads', 'raccoons with ambition', 'people who peaked in high school',
+  'haunted Victorian children', 'tech bros', 'vampires on vacation', 'conspiracy theorists', 'people in witness protection',
+  'pirates in recovery', 'emotionally unstable wizards', 'people who reply-all', 'clowns going through a breakup', 'cult leaders',
+  'mall Santas', 'competitive eaters', 'sleep-deprived interns', 'swamp creatures', 'gym bros', 'grandmas who gamble',
+  'ghosts who can\'t move on', 'reality TV villains', 'people banned from Applebee\'s', 'aliens pretending to be human',
+  'middle managers', 'feral teenagers', 'disgraced magicians', 'people who live in a van', 'your nemesis'];
+const TWISTS = ['that screams when you touch it', 'that is slightly haunted', 'with a subscription fee', 'that remembers everything you said',
+  'that only works during a full moon', 'that smells like a crime scene', 'that judges you out loud', 'with a mysterious stain',
+  'that is legally a firearm', 'that was recalled twice', 'made entirely of hot dogs', 'that cries at night', 'with Bluetooth for some reason',
+  'that comes with a live ferret', 'that is also a tax shelter', 'that you can never return', 'that unlocks a curse', 'that is 90% glitter'];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const an = w => (/^[aeiou]/i.test(w) ? 'An ' : 'A ') + w;
+const mixListing = () => (Math.random() < 0.5 ? `${an(pick(THINGS))} for ${pick(FOR)}` : `${an(pick(THINGS))} ${pick(TWISTS)}`);
+const nextHand = picker(LISTINGS);
+const nextListing = () => (Math.random() < 0.35 ? mixListing() : nextHand());
 
 module.exports = {
   id: 'auction', name: 'Going, Going, Gone!', emoji: '🔨',
@@ -67,6 +121,16 @@ module.exports = {
         item.owner = g.top.pid; item.price = g.top.amount;
         g.cash.set(g.top.pid, g.cash.get(g.top.pid) - g.top.amount);
         g.cash.set(item.maker, g.cash.get(item.maker) + g.top.amount);
+        // Evil: the auction house is crooked. The runner-up bidder pays their last bid too… and gets nothing.
+        if (ctx.evil) {
+          const runner = g.history.slice().reverse().find(b => b.pid !== g.top.pid);
+          if (runner) {
+            const paid = Math.min(runner.amount, g.cash.get(runner.pid));
+            g.cash.set(runner.pid, g.cash.get(runner.pid) - paid);
+            g.cash.set(item.maker, g.cash.get(item.maker) + paid);
+            item.stung = { ...ctx.who(runner.pid), paid };
+          }
+        }
       } else { item.owner = item.maker; item.price = 0; }
       ctx.phase(g, 'sold', S.sold, nextLot);
     }
@@ -97,6 +161,7 @@ module.exports = {
           no: g.lot + 1, of: g.lots.length, ...itemView(item),
           bid: g.top ? { amount: g.top.amount, by: ctx.who(g.top.pid) } : null, bids: g.history.length,
           soldTo: g.phase === 'sold' && g.top ? ctx.who(g.top.pid) : null,
+          stung: g.phase === 'sold' ? item.stung || null : null,
         } : null,
         items: ['appraise', 'reveal'].includes(g.phase) ? g.items.map(i => ({ ...itemView(i), price: i.price, owner: ctx.who(i.owner), unsold: !i.price })) : [],
         appraisals: g.phase === 'reveal' ? g.appraisals.map(a => {

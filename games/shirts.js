@@ -35,8 +35,18 @@ module.exports = {
     const g = { round: 0, final: false, drawings: [], slogans: [], shirts: [], offers: new Map(), rerolled: new Set(),
       spare: { drawings: [], slogans: [] }, fallback: shuffle([...FALLBACK_SLOGANS]),
       drawRound: 0, drawRounds: S.firstPictures, drawn: new Set(), champs: [], carried: { drawings: 0, slogans: 0 },
-      scores: new Map(ctx.pids.map(p => [p, 0])), champ: null, challenger: null, queue: [], votes: new Map(),
+      scores: ctx.carried(), champ: null, challenger: null, queue: [], votes: new Map(),
       result: null, matches: 0, totalMatches: 0, champStreak: 0 };
+
+    // Continue: everything nobody put on a shirt stays in the pool, so the pile keeps growing match after match
+    const prevPool = ctx.prev && ctx.prev.pool;
+    if (prevPool) {
+      counter = prevPool.counter;
+      prevPool.drawings.forEach(d => g.drawings.push({ ...d, round: 0, used: false }));
+      prevPool.slogans.forEach(s => g.slogans.push({ ...s, round: 0, used: false }));
+    }
+    ctx.keep('keepImages', true);
+    ctx.keep('pool', () => ({ counter, drawings: unused(g.drawings), slogans: unused(g.slogans).filter(s => s.pid) }));
 
     const roundShirts = () => g.shirts.filter(s => s.round === g.round);
     const made = pid => roundShirts().filter(s => s.pid === pid).length;
@@ -232,6 +242,12 @@ module.exports = {
       credit(g.champ, a);
       credit(g.challenger, b);
       const winner = b > a ? 1 : 0; // ties: the champion stays
+      // Evil: the losing shirt's maker pays the winning maker 100. Lose without a single vote? Another 100 burns.
+      if (ctx.evil && a + b > 0) {
+        const win = winner ? g.challenger : g.champ, lose = winner ? g.champ : g.challenger;
+        if (win.pid !== lose.pid) { add(lose.pid, -100); add(win.pid, 100); }
+        if (!(winner ? a : b)) add(lose.pid, -100);
+      }
       g.result = { votes: [a, b], winner };
       ctx.phase(g, 'result', S.result, () => {
         if (winner === 1) { g.champ = g.challenger; g.champStreak = 0; }

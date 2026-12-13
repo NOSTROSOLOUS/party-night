@@ -95,7 +95,7 @@
           else if (v.myVote) lines.push('🤡 You got fooled');
           if (v.fooledCount) lines.push(`🤥 Your fake fooled ${plural(v.fooledCount, 'person')}! +${v.fooledCount * v.foolPts}`);
           else if (v.myFake) lines.push('Your fake fooled nobody');
-          return `<div class="big pop-in">${v.gained ? `+${v.gained}` : 'No points this round'}</div>
+          return `<div class="big pop-in">${v.gained ? pts(v.gained) : 'No points this round'}</div>
             <div class="card">${lines.map(l => `<div>${l}</div>`).join('')}</div>
             <p class="center muted">${v.phase === 'results' ? `You're #${v.rank} with ${v.score}` : 'Watch the big screen!'}</p>`;
         }

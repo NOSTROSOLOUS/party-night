@@ -9,7 +9,7 @@
       ${p.img ? `<img src="${p.img}" alt="">` : '<div class="nodraw">(drew nothing… suspicious)</div>'}
       <div class="imp-name">${chip(p)}${p.votes != null ? `<span class="imp-votes">${plural(p.votes, 'vote')}</span>` : ''}</div>
       ${p.imposter ? `<div class="stamp">${p.caught ? 'CAUGHT' : 'ESCAPED'}</div>` : ''}
-      ${p.gained ? `<div class="gain">+${p.gained}</div>` : ''}
+      ${p.gained ? `<div class="gain">${pts(p.gained)}</div>` : ''}
     </div>`;
   }
   const grid = v => `<div class="imp-grid n${Math.min(v.gallery.length, 16)}">${v.gallery.map((p, i) => card(p, v, i)).join('')}</div>`;
@@ -41,13 +41,13 @@
         }
         case 'guess':
           return `${head(v)}<div class="winner small pop-in">🕵️ ${v.caughtNames.map(esc).join(' & ')} gets one shot at the secret word…</div>
-            <div class="center muted">They have to <b>type it</b>. Get it right and they steal the round! <span class="timer"></span></div>${timebar()}
-            <div class="center"><span class="bounce" style="font-size:6em">⌨️</span></div>
+            <div class="center muted">Which one is it? Pick right and they steal the round! <span class="timer"></span></div>${timebar()}
+            <div class="imp-choices tv">${v.choices.map((c, i) => `<div class="pick pop-in" style="animation-delay:${i * 0.08}s">${esc(c)}</div>`).join('')}</div>
             <div id="status" class="center">${this.status(v)}</div>`;
         case 'result':
           return `${head(v)}<div class="center reveal-word pop-in">The word was <b>${esc(v.word)}</b></div>
-            ${v.guesses.map(g => `<div class="center guess-line">${esc(g.name)} typed ${g.guess ? `<b>“${esc(g.guess)}”</b>` : 'nothing'}
-              ${g.ok ? `✅ ${g.typo ? '<span class="muted">(close enough!)</span> ' : ''}<b class="gold">STOLE THE ROUND!</b>` : '❌'}</div>`).join('')}
+            ${v.guesses.map(g => `<div class="center guess-line">${esc(g.name)} picked ${g.guess ? `<b>“${esc(g.guess)}”</b>` : 'nothing'}
+              ${g.ok ? '✅ <b class="gold">STOLE THE ROUND!</b>' : '❌'}</div>`).join('')}
             <div class="imp-result">${grid(v)}<div>${scoreList(v.scoreboard)}
               <div class="center muted">${v.round >= v.rounds ? 'Final results' : 'Next round'} in <span class="timer"></span></div></div></div>`;
         case 'over': {
@@ -114,14 +114,13 @@
           return '<div class="big pop-in">👀 Look at the TV!</div>';
         }
         case 'guess':
-          if (v.canGuess) return `<div class="prompt">Steal it! Type the secret word. <span class="timer"></span></div>
-            <p class="muted small">Category: <b>${esc(v.category)}</b>. One shot. Small typos are forgiven.</p>
-            <form id="guessForm"><input id="guessTxt" maxlength="40" autocomplete="off" autocapitalize="off" placeholder="The word was…" required>
-            <button>Lock it in 🔒</button></form>`;
-          if (v.guessed) return `<div class="big pop-in">You typed “${esc(v.guessed)}”</div><p class="center muted">Fingers crossed…</p>`;
+          if (v.canGuess) return `<div class="prompt">Steal it! Which was the secret word? <span class="timer"></span></div>
+            <p class="muted small">Category: <b>${esc(v.category)}</b>. One shot. Think back to the drawings…</p>
+            <div class="imp-choices">${v.choices.map(c => `<button type="button" data-choice="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+          if (v.guessed) return `<div class="big pop-in">You picked “${esc(v.guessed)}”</div><p class="center muted">Fingers crossed…</p>`;
           return '<div class="big pop-in">The imposter is guessing… 😬</div>';
         case 'result':
-          return `<div class="big pop-in">${v.gained ? `+${v.gained} points!` : 'No points this round'}</div>
+          return `<div class="big pop-in">${v.gained ? `${pts(v.gained)} points!` : 'No points this round'}</div>
             <p class="center muted">The word was <b>${esc(v.word)}</b> · You're #${v.rank} with ${v.score}</p>`;
         case 'over':
           return `<div class="big pop-in">${v.rank === 1 ? '🏆 You won!' : `You placed #${v.rank}`}</div><p class="center muted">${v.score} points</p>`;
@@ -138,16 +137,13 @@
         ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => peek.addEventListener(ev, off));
         peek.addEventListener('contextmenu', e => e.preventDefault());
       }
-      const gf = el.querySelector('#guessForm');
-      if (gf) {
-        gf.querySelector('input').focus();
-        gf.onsubmit = async e => {
-          e.preventDefault();
-          gf.querySelector('button').disabled = true;
-          const r = await send('guess', { text: el.querySelector('#guessTxt').value });
-          if (r.error) gf.querySelector('button').disabled = false; else Sfx.play('ding');
-        };
-      }
+      el.querySelectorAll('[data-choice]').forEach(b => b.onclick = async () => {
+        const all = el.querySelectorAll('[data-choice]');
+        all.forEach(x => x.disabled = true);
+        b.classList.add('on');
+        const r = await send('guess', { text: b.dataset.choice });
+        if (r.error) all.forEach(x => { x.disabled = false; x.classList.remove('on'); }); else Sfx.play('ding');
+      });
       if (v.phase === 'draw' && !v.drawn) {
         const pad = DrawPad(el.querySelector('#pad'));
         const round = v.round;
@@ -179,7 +175,7 @@
         'Everyone draws the word. Crew: show you know it, but don\'t make it too obvious. Imposter: blend in!',
         'All drawings go up here with names. Argue out loud, then vote for who you think faked it.',
         'Crew: +100 for voting for an imposter, +100 each if the imposter gets the most votes. Imposter: +400 for escaping.',
-        'A caught imposter gets one shot at <b>typing</b> the secret word (small typos are OK). Get it right to <b>steal the round</b> (+300).',
+        'A caught imposter gets one shot at <b>picking</b> the secret word out of 6 look-alikes from the same category. Get it right to <b>steal the round</b> (+300).',
         'Your role only shows once. After that every phone looks the same: hold 👁 to peek.',
       ],
     },

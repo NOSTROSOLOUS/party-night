@@ -388,8 +388,13 @@
       const head = `<div class="center muted">Round ${v.round} of ${v.rounds}</div>`;
       const prompt = cls => `<div class="prompt ${cls}">${esc(v.prompt)}</div>`;
       switch (v.phase) {
+        case 'write':
+          return `<h2 class="center">✍️ Write meme prompts! <span class="timer"></span></h2>${timebar()}
+            <p class="center muted">Each round, one of your prompts becomes everyone's meme challenge (nobody sees who wrote it).<br>
+            Stuck? Tap 🎲 on your phone for an idea. Prompts in the pile: <b class="gold" id="pile">${v.pile}</b></p>
+            <div id="status" class="center">${this.status(v)}</div>`;
         case 'make':
-          return `${head}${prompt('big-prompt pop-in')}
+          return `${head}${prompt('big-prompt pop-in')}<div class="center muted small">${v.source === 'player' ? '✍️ written by one of you' : '🎲 random prompt'}</div>
             <p class="center muted">Make a meme for this on your phone: upload a photo (or pick a plain background), add captions, stickers and effects.<br>No names are shown, ever.</p>
             <div class="center timer huge"></div>${timebar()}<div id="status" class="center">${this.status(v)}</div>`;
         case 'showcase':
@@ -412,6 +417,7 @@
       return '';
     },
     status(v) {
+      if (v.phase === 'write') return v.players.map(p => chip({ ...p, name: `${p.name} · ${p.wrote}${p.doneWriting ? ' ✅' : ''}` }, p.doneWriting ? 'done' : 'waiting')).join('');
       if (v.phase === 'make') return v.players.map(p => chip(p, p.made ? 'done' : 'waiting')).join('');
       if (v.phase === 'vote') return `${v.votesCast} / ${v.votesNeeded} voted`;
       return '';
@@ -424,6 +430,8 @@
     update(el, v) {
       const s = el.querySelector('#status');
       if (s) { const h = this.status(v); if (s.innerHTML !== h) { s.innerHTML = h; Sfx.play('pop'); } }
+      const pile = el.querySelector('#pile');
+      if (pile) pile.textContent = v.pile;
     },
   };
 
@@ -431,10 +439,20 @@
   let editor = null, autoTimer = null;
   const player = {
     unmount() { clearInterval(autoTimer); },
-    key: v => `${v.phase}|${v.round}|${v.made}|${v.voted}|${v.canVote}`,
+    key: v => `${v.phase}|${v.round}|${v.made}|${v.voted}|${v.canVote}|${v.myDone}|${(v.myPrompts || []).length}`,
     html(v) {
       const prompt = `<div class="prompt">${esc(v.prompt)}</div>`;
       switch (v.phase) {
+        case 'write': {
+          const mine = v.myPrompts.length ? `<div class="muted small">Yours so far:</div><ul class="meme-mine">${v.myPrompts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+          if (v.myDone) return `<div class="big pop-in">Prompts in ✅</div>${mine}<p class="center muted">Waiting for the others… <span class="timer"></span></p>
+            <button id="more" class="wide ghost">✍️ Write another</button>`;
+          return `<div class="prompt">Write a meme prompt <span class="timer"></span></div>
+            <p class="muted small">Something everyone has to make a meme about: "When the group chat goes silent after your joke"…</p>
+            <form id="pf"><input id="txt" maxlength="90" autocomplete="off" placeholder="When you…"><div class="btns">
+            <button type="button" class="ghost" id="idea">🎲 Give me an idea</button><button>Add ➕</button></div></form>${mine}
+            ${v.myPrompts.length ? '<button id="done" class="wide ghost">I\'m done ✅</button>' : ''}`;
+        }
         case 'make':
           if (v.made) return `<div class="big pop-in">Meme sent! 🚀</div><img class="meme-img mine" src="${v.myMeme}" alt=""><p class="center muted">Waiting for the others…</p>`;
           return `<div class="muted small">Round ${v.round} of ${v.rounds} · <span class="timer"></span></div>${prompt}<div id="editor"></div>`;
@@ -448,7 +466,7 @@
           const m = v.mine;
           if (!m) return '<div class="big">Results on the big screen!</div>';
           return `<div class="big pop-in">${m.winner ? '👑 Your meme won the round!' : `Your meme got ${plural(m.votes, 'vote')}`}</div>
-            <p class="center muted">+${m.points} points (only you can see this)</p>`;
+            <p class="center muted">${pts(m.points)} points (only you can see this)</p>`;
         }
         case 'over': {
           const rank = v.scoreboard.findIndex(p => p.name === S.me.name) + 1;
@@ -460,6 +478,27 @@
     mount(el, v) {
       clearInterval(autoTimer);
       editor = null;
+      if (v.phase === 'write') {
+        const more = el.querySelector('#more');
+        if (more) more.onclick = () => send('moreWriting');
+        const form = el.querySelector('#pf');
+        if (form) {
+          const inp = el.querySelector('#txt');
+          el.querySelector('#idea').onclick = async () => {
+            const r = await send('idea');
+            if (r.text) { inp.value = r.text; inp.focus(); Sfx.play('tap'); }
+          };
+          form.onsubmit = async e => {
+            e.preventDefault();
+            if (!inp.value.trim()) return toast('Type a prompt (or tap 🎲 for an idea)');
+            const r = await send('prompt', { text: inp.value });
+            if (!r.error) { Sfx.play('ding'); buzz(20); }
+          };
+          const done = el.querySelector('#done');
+          if (done) done.onclick = () => send('doneWriting');
+          if (window.matchMedia('(pointer: fine)').matches) inp.focus();
+        }
+      }
       if (v.phase === 'make' && !v.made) {
         const round = v.round;
         editor = MemeEditor(el.querySelector('#editor'), { onSend: async img => {
@@ -488,7 +527,8 @@
     intro: {
       emoji: '🖼️', title: 'Meme Lab',
       rules: [
-        'Everyone gets the same <b>direction</b>, like "Monday morning energy".',
+        'First, everyone writes <b>meme prompts</b> ("Monday morning energy"…). Out of ideas? Tap 🎲 for one.',
+        'Each round, one of those prompts (nobody knows whose) is everyone\'s challenge.',
         'On your phone, upload a photo (or pick a plain background), then add captions, stickers, filters and a caption bar.',
         'Every meme is shown on the big screen with <b>no names</b>. Then vote for your favorite. You can\'t vote for your own.',
         '100 points per vote, +250 for the round\'s top meme. 3 rounds, a new direction each time.',
